@@ -50,24 +50,28 @@ class ControlPanel(QWidget):
         layer_actions = QHBoxLayout()
         layer_actions.setSpacing(8)
 
-        self.layer_up_button = QPushButton("New")
-        self.layer_up_button.setToolTip("Create a new layer")
-        self.layer_up_button.clicked.connect(self.new_layer_requested.emit)
-        layer_actions.addWidget(self.layer_up_button)
+        self.new_layer_button = QPushButton("New")
+        self.new_layer_button.setToolTip("Create a new layer")
+        self.new_layer_button.clicked.connect(self.new_layer_requested.emit)
+        self.new_layer_button.setEnabled(False)
+        layer_actions.addWidget(self.new_layer_button)
 
         self.layer_up_button = QPushButton("⬆️")
         self.layer_up_button.setToolTip("Move selected layer up")
         self.layer_up_button.clicked.connect(self.move_layer_up_requested.emit)
+        self.layer_up_button.setEnabled(False)
         layer_actions.addWidget(self.layer_up_button)
 
         self.layer_down_button = QPushButton("⬇️")
         self.layer_down_button.setToolTip("Move selected layer down")
         self.layer_down_button.clicked.connect(self.move_layer_down_requested.emit)
+        self.layer_down_button.setEnabled(False)
         layer_actions.addWidget(self.layer_down_button)
 
         self.delete_layer_button = QPushButton("🗑️")
         self.delete_layer_button.setToolTip("Delete selected layer")
         self.delete_layer_button.clicked.connect(self.delete_layer_requested.emit)
+        self.delete_layer_button.setEnabled(False)
         layer_actions.addWidget(self.delete_layer_button)
 
         layer_actions.addStretch(1)

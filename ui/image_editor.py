@@ -27,7 +27,7 @@ class ImageEditor(QWidget):
         self.splitter.setSizes([700, 280])
         self.splitter.setChildrenCollapsible(False)
 
-
+        # Set up layout
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.splitter)

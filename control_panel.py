@@ -1,8 +1,14 @@
 from PyQt6.QtWidgets import QWidget
+
 from PyQt6.QtWidgets import QVBoxLayout
 from PyQt6.QtWidgets import QHBoxLayout
 from PyQt6.QtWidgets import QPushButton
 from PyQt6.QtCore import pyqtSignal
+from PyQt6.QtWidgets import QSizePolicy
+from PyQt6.QtWidgets import QGraphicsView
+from PyQt6.QtWidgets import QTreeWidget
+from PyQt6.QtWidgets import QHeaderView
+from PyQt6.QtWidgets import QTreeWidgetItem
 
 from ui.image_graphics_view import ImageGraphicsView
 
@@ -10,6 +16,11 @@ from ui.image_graphics_view import ImageGraphicsView
 class ControlPanel(QWidget):
     open_requested = pyqtSignal()
     save_requested = pyqtSignal()
+    new_layer_requested = pyqtSignal()
+    move_layer_up_requested = pyqtSignal()
+    move_layer_down_requested = pyqtSignal()
+    delete_layer_requested = pyqtSignal()
+
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -20,10 +31,67 @@ class ControlPanel(QWidget):
         layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(8)
 
+
+        # Add thumbnail view for image
         self.thumbnail_view = ImageGraphicsView()
+        self.thumbnail_view.setDragMode(QGraphicsView.DragMode.NoDrag)
+        self.thumbnail_view.setFixedHeight(280)
 
-
+        # Set size policy to expand horizontally but not vertically
+        self.thumbnail_view.setSizePolicy(
+            QSizePolicy.Policy.Expanding,
+            QSizePolicy.Policy.Fixed,
+        )
         layout.addWidget(self.thumbnail_view)
+
+
+
+        # Add action buttons for layers
+        layer_actions = QHBoxLayout()
+        layer_actions.setSpacing(8)
+
+        self.layer_up_button = QPushButton("New")
+        self.layer_up_button.setToolTip("Create a new layer")
+        self.layer_up_button.clicked.connect(self.new_layer_requested.emit)
+        layer_actions.addWidget(self.layer_up_button)
+
+        self.layer_up_button = QPushButton("⬆️")
+        self.layer_up_button.setToolTip("Move selected layer up")
+        self.layer_up_button.clicked.connect(self.move_layer_up_requested.emit)
+        layer_actions.addWidget(self.layer_up_button)
+
+        self.layer_down_button = QPushButton("⬇️")
+        self.layer_down_button.setToolTip("Move selected layer down")
+        self.layer_down_button.clicked.connect(self.move_layer_down_requested.emit)
+        layer_actions.addWidget(self.layer_down_button)
+
+        self.delete_layer_button = QPushButton("🗑️")
+        self.delete_layer_button.setToolTip("Delete selected layer")
+        self.delete_layer_button.clicked.connect(self.delete_layer_requested.emit)
+        layer_actions.addWidget(self.delete_layer_button)
+
+        layer_actions.addStretch(1)
+        layout.addLayout(layer_actions)
+
+
+        # Add tree control for layers
+        self.layer_tree = QTreeWidget()
+        self.layer_tree.setHeaderLabels(["👁️", "Name", "Opacity"])
+        self.layer_tree.setRootIsDecorated(False)
+        self.layer_tree.setAlternatingRowColors(True)
+
+        self.layer_tree.itemClicked.connect(self.on_layer_item_clicked)
+
+        header = self.layer_tree.header()
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        self.layer_tree.setColumnWidth(0, 32)
+
+        layout.addWidget(self.layer_tree, stretch=1)
+
+
+
 
         button_row = QHBoxLayout()
         button_row.setSpacing(8)
@@ -37,3 +105,12 @@ class ControlPanel(QWidget):
         button_row.addWidget(self.save_button)
 
         layout.addLayout(button_row)
+
+
+    def on_layer_item_clicked(self, item: QTreeWidgetItem):
+        
+        index = self.layer_tree.indexOfTopLevelItem(item)
+
+        #if index < 0 or index >= len(self.image_layers):
+
+

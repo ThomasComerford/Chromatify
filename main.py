@@ -4,8 +4,12 @@ import logging
 
 from PyQt6.QtWidgets import QApplication, QMainWindow
 from PyQt6.QtCore import QSettings, QStandardPaths, QSize, QPoint
+from PyQt6.QtGui import QPixmap
+from PyQt6.QtWidgets import QFileDialog
+from PyQt6.QtCore import Qt
 
 from ui.image_editor import ImageEditor
+from model.image_layer import ImageLayer
 
 import qdarktheme
 
@@ -37,16 +41,76 @@ class Chromatify(QMainWindow):
         self.resize(geometry)
         self.move(position)
 
+        self.control_panel_width = int(self.settings.value("control_panel_width", 280))
+
+
 
         self.original_image_path = None
+        self.current_pixmap = None
         self.image_layers = []
+        self.current_layer = None
+        self.selection_masks = []
+        self.current_selection_mask = None
 
 
 
 
 
-        self.image_editor = ImageEditor()
+        self.image_editor = ImageEditor(self.control_panel_width)
         self.setCentralWidget(self.image_editor)
+
+        self.image_editor.control_panel.open_requested.connect(self.do_open_image)
+
+
+
+    def do_open_image(self):
+
+        # Create file dialog
+        last_directory = self.settings.value("last_open_directory", "")
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Open Image",
+            last_directory,
+            "Images (*.png *.jpg *.jpeg *.bmp *.gif *.tif *.tiff *.webp);;All Files (*)",
+        )
+
+        if not path:
+            return
+
+        # Load image as a QPixmap
+        pixmap = QPixmap(path)
+        if pixmap.isNull():
+            logger.error("Failed to load image: %s", path)
+            return
+
+        # Create new locked image layer
+        new_layer = ImageLayer("Original", pixmap)
+        new_layer.locked = True
+        self.current_layer = new_layer
+        self.image_layers.append(new_layer)
+        
+        # Initialize layer list in control panel
+        self.image_editor.control_panel.layer_tree.clear()
+        new_layer.add_to_tree(self.image_editor.control_panel.layer_tree)
+
+
+        # Initialize selection mask list
+        self.selection_masks = []
+        self.current_selection_mask = None
+
+        # Set current pixmap and fit image
+        self.current_pixmap = pixmap
+        self.image_editor.main_view.setPixmap(pixmap)
+        self.image_editor.main_view.fit_image()
+
+        # Update thumbnail view and fit image
+        self.image_editor.control_panel.thumbnail_view.setPixmap(pixmap)
+        self.image_editor.control_panel.thumbnail_view.fit_image()
+
+        # Save these
+        self.original_image_path = path
+        self.settings.setValue("last_open_directory", os.path.dirname(path))
+
 
 
 
@@ -56,6 +120,9 @@ class Chromatify(QMainWindow):
         # Save window geometry and position
         self.settings.setValue("geometry", self.size())
         self.settings.setValue("position", self.pos())
+
+        self.settings.setValue("control_panel_width", self.image_editor.control_panel_width)
+
         super().closeEvent(event)
 
 

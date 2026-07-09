@@ -11,8 +11,10 @@ from control_panel import ControlPanel
 
 
 class ImageEditor(QWidget):
-    def __init__(self, parent=None):
+    def __init__(self, control_panel_width: int, parent=None):
         super().__init__(parent)
+
+        self.control_panel_width = control_panel_width
 
         self.main_view = ImageGraphicsView()
 
@@ -32,5 +34,19 @@ class ImageEditor(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.splitter)
 
+
+    def set_control_panel_width(self, width: int):
+        total_width = self.splitter.width()
+
+        if total_width <= 0:
+            return
+
+        width = min(self.control_panel_width, total_width - self.control_panel.minimumWidth())
+        width = max(width, self.control_panel.minimumWidth())
+        self.splitter.setSizes([total_width - width, width])
+
+
+        self.control_panel_width = width
+        self.splitter.setSizes([700, width])
 
 

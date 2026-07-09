@@ -45,6 +45,8 @@ class ImageLayer:
         tree.setItemWidget(item, 0, visibility_cell)
         tree.setItemWidget(item, 2, opacity)
 
+        return item
+
 
     def _on_visibility_toggled(self, checked: bool):
         self.visible = checked

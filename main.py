@@ -3,7 +3,7 @@ import sys
 import logging
 
 from PyQt6.QtWidgets import QApplication, QMainWindow
-from PyQt6.QtCore import QSettings, QStandardPaths, QSize, QPoint
+from PyQt6.QtCore import QSettings, QStandardPaths, QSize, QPoint, QTimer
 from PyQt6.QtGui import QPixmap
 from PyQt6.QtWidgets import QFileDialog
 from PyQt6.QtCore import Qt
@@ -38,8 +38,16 @@ class Chromatify(QMainWindow):
         # Load window geometry and position
         geometry = self.settings.value("geometry", QSize(800, 600))
         position = self.settings.value("position", QPoint(100, 100))
-        self.resize(geometry)
-        self.move(position)
+        if isinstance(geometry, QSize):
+            self.resize(geometry)
+        else:
+            self.resize(800, 600)
+
+        if isinstance(position, QPoint):
+            self.move(position)
+        else:
+            self.move(100, 100)
+
 
         self.control_panel_width = int(self.settings.value("control_panel_width", 280))
 
@@ -86,8 +94,8 @@ class Chromatify(QMainWindow):
         # Create new locked image layer
         new_layer = ImageLayer("Original", pixmap)
         new_layer.locked = True
+        self.image_layers = [new_layer]
         self.current_layer = new_layer
-        self.image_layers.append(new_layer)
         
         # Initialize layer list in control panel
         self.image_editor.control_panel.layer_tree.clear()
@@ -100,11 +108,11 @@ class Chromatify(QMainWindow):
 
         # Set current pixmap and fit image
         self.current_pixmap = pixmap
-        self.image_editor.main_view.setPixmap(pixmap)
+        self.image_editor.main_view.set_pixmap(pixmap)
         self.image_editor.main_view.fit_image()
 
         # Update thumbnail view and fit image
-        self.image_editor.control_panel.thumbnail_view.setPixmap(pixmap)
+        self.image_editor.control_panel.thumbnail_view.set_pixmap(pixmap)
         self.image_editor.control_panel.thumbnail_view.fit_image()
 
         # Save these
@@ -140,6 +148,7 @@ if __name__ == "__main__":
     # Create and show main window
     window = Chromatify()
     window.show()
+    QTimer.singleShot(0, window.image_editor.set_control_panel_width)
 
     sys.exit(app.exec())
 

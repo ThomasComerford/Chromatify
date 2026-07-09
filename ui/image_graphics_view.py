@@ -23,9 +23,10 @@ class ImageGraphicsView(QGraphicsView):
         self.setResizeAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
         self.setBackgroundBrush(Qt.GlobalColor.black)
 
-    def setPixmap(self, pixmap: QPixmap):
+    def set_pixmap(self, pixmap: QPixmap):
         self._scene.clear()
-        self._scene.addPixmap(pixmap)
+        self._pixmap_item = self._scene.addPixmap(pixmap)
+        self._scene.setSceneRect(self._pixmap_item.boundingRect())
 
 
 

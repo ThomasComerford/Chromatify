@@ -28,6 +28,7 @@ class ImageEditor(QWidget):
         self.splitter.setStretchFactor(1, 0)
         self.splitter.setSizes([700, 280])
         self.splitter.setChildrenCollapsible(False)
+        self.splitter.splitterMoved.connect(self._on_splitter_moved)
 
         # Set up layout
         layout = QVBoxLayout(self)
@@ -35,7 +36,7 @@ class ImageEditor(QWidget):
         layout.addWidget(self.splitter)
 
 
-    def set_control_panel_width(self, width: int):
+    def set_control_panel_width(self):
         total_width = self.splitter.width()
 
         if total_width <= 0:
@@ -43,10 +44,14 @@ class ImageEditor(QWidget):
 
         width = min(self.control_panel_width, total_width - self.control_panel.minimumWidth())
         width = max(width, self.control_panel.minimumWidth())
+        self.control_panel_width = width
         self.splitter.setSizes([total_width - width, width])
 
+    def _on_splitter_moved(self, _pos: int, _index: int) -> None:
+        sizes = self.splitter.sizes()
+        if len(sizes) >= 2:
+            self.control_panel_width = sizes[1]
 
-        self.control_panel_width = width
-        self.splitter.setSizes([700, width])
+
 
 

@@ -1,0 +1,53 @@
+from PyQt6.QtGui import QPixmap
+from PyQt6.QtWidgets import QTreeWidget
+from PyQt6.QtWidgets import QTreeWidgetItem
+from PyQt6.QtWidgets import QCheckBox
+from PyQt6.QtWidgets import QWidget
+from PyQt6.QtWidgets import QHBoxLayout
+from PyQt6.QtGui import QColor
+from PyQt6.QtWidgets import QSpinBox
+from PyQt6.QtCore import Qt
+
+
+class ImageLayer:
+    def __init__(self, name: str, pixmap: QPixmap):
+        self.name = name
+        self.pixmap = pixmap
+        self.visible = True
+        self.opacity = 100
+        self.locked = False
+
+    def add_to_tree(self, tree: QTreeWidget) -> QTreeWidgetItem:
+        item = QTreeWidgetItem(["", self.name, ""])
+
+        visibility = QCheckBox()
+        visibility.setChecked(self.visible)
+        visibility.toggled.connect(self._on_visibility_toggled)
+
+        visibility_cell = QWidget()
+        visibility_layout = QHBoxLayout(visibility_cell)
+        visibility_layout.setContentsMargins(0, 0, 0, 0)
+        visibility_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        visibility_layout.addWidget(visibility)
+
+        opacity = QSpinBox()
+        opacity.setRange(0, 100)
+        opacity.setValue(self.opacity)
+        opacity.setSingleStep(1)
+        opacity.setSuffix("%")
+        opacity.valueChanged.connect(self._on_opacity_changed)
+
+        if self.locked:
+            item.setForeground(1, QColor("gray"))
+            visibility.setEnabled(False)
+
+        tree.addTopLevelItem(item)
+        tree.setItemWidget(item, 0, visibility_cell)
+        tree.setItemWidget(item, 2, opacity)
+
+
+    def _on_visibility_toggled(self, checked: bool):
+        self.visible = checked
+    
+    def _on_opacity_changed(self, value: int) -> None:
+        self.opacity = value

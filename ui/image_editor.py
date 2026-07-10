@@ -2,12 +2,13 @@ from PyQt6.QtWidgets import QWidget
 from PyQt6.QtWidgets import QVBoxLayout
 from PyQt6.QtWidgets import QSplitter
 from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QShowEvent
 
 
 from ui.image_graphics_view import ImageGraphicsView
 
 
-from control_panel import ControlPanel
+from ui.control_panel import ControlPanel
 
 
 class ImageEditor(QWidget):
@@ -19,6 +20,7 @@ class ImageEditor(QWidget):
         self.main_view = ImageGraphicsView()
 
         self.control_panel = ControlPanel()
+        self.main_view.set_zoom_model(self.control_panel.zoom_model)
 
         # Make central splitter, and add components
         self.splitter = QSplitter(Qt.Orientation.Horizontal)
@@ -36,7 +38,16 @@ class ImageEditor(QWidget):
         layout.addWidget(self.splitter)
 
 
-    def set_control_panel_width(self):
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        self._set_control_panel_width()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if not self.splitter.sizes() or self.splitter.sizes()[1] == 0:
+            self._set_control_panel_width()
+
+    def _set_control_panel_width(self):
         total_width = self.splitter.width()
 
         if total_width <= 0:
@@ -51,7 +62,7 @@ class ImageEditor(QWidget):
         sizes = self.splitter.sizes()
         if len(sizes) >= 2:
             self.control_panel_width = sizes[1]
-
+ 
 
 
 

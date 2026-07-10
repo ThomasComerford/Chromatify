@@ -3,10 +3,10 @@ import sys
 import logging
 
 from PyQt6.QtWidgets import QApplication, QMainWindow
-from PyQt6.QtCore import QSettings, QStandardPaths, QSize, QPoint, QTimer
+from PyQt6.QtCore import QSettings, QStandardPaths, QSize, QPoint
 from PyQt6.QtGui import QPixmap
 from PyQt6.QtWidgets import QFileDialog
-from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import QMessageBox
 
 from ui.image_editor import ImageEditor
 from model.image_layer import ImageLayer
@@ -34,6 +34,7 @@ class Chromatify(QMainWindow):
         settings_filename = os.path.join(config_location, "settings.ini")
         self.settings = QSettings(settings_filename, QSettings.Format.IniFormat)
 
+        logger.setLevel(self.settings.value("log_level", logging.getLevelName(logging.INFO)))
 
         # Load window geometry and position
         geometry = self.settings.value("geometry", QSize(800, 600))
@@ -49,7 +50,27 @@ class Chromatify(QMainWindow):
             self.move(100, 100)
 
 
+        # Need to have checkpoint configured
+        if not self.settings.contains("segmentation_checkpoint_path"):
+            message = "No SAM 2 checkpoint configured. Please select a checkpoint to continue."
+            QMessageBox.warning(self, "No SAM 2 checkpoint configured", message)
+            path, _ = QFileDialog.getOpenFileName(self, "Select SAM 2 checkpoint", "", "Checkpoints (*.pt);;All Files (*)")
+            if path:
+                self.settings.setValue("segmentation_checkpoint_path", path)
+
+        self.segmentation_checkpoint_path = self.settings.value("segmentation_checkpoint_path", "")
+
+
+
+
+
+
+
+
+
+
         self.control_panel_width = int(self.settings.value("control_panel_width", 280))
+
 
 
 
@@ -68,6 +89,9 @@ class Chromatify(QMainWindow):
         self.setCentralWidget(self.image_editor)
 
         self.image_editor.control_panel.open_requested.connect(self.do_open_image)
+
+
+        logger.info(f"Chromatify started")
 
 
 
@@ -97,6 +121,9 @@ class Chromatify(QMainWindow):
         self.image_layers = [new_layer]
         self.current_layer = new_layer
         
+
+
+
         # Initialize layer list in control panel
         self.image_editor.control_panel.layer_tree.clear()
         new_layer.add_to_tree(self.image_editor.control_panel.layer_tree)
@@ -109,7 +136,16 @@ class Chromatify(QMainWindow):
         # Set current pixmap and fit image
         self.current_pixmap = pixmap
         self.image_editor.main_view.set_pixmap(pixmap)
-        self.image_editor.main_view.fit_image()
+        
+        
+        # Enable the zoom widget
+        self.image_editor.control_panel.zoom_control_widget.set_enabled(True)
+        zoom_model = self.image_editor.control_panel.zoom_model
+        main_view = self.image_editor.main_view
+        zoom_model.set_image_size(pixmap.width(), pixmap.height())
+        zoom_model.set_viewport_size(main_view.viewport().width(), main_view.viewport().height())
+        zoom_model.snap_to_fit()
+
 
         # Update thumbnail view and fit image
         self.image_editor.control_panel.thumbnail_view.set_pixmap(pixmap)
@@ -131,6 +167,8 @@ class Chromatify(QMainWindow):
 
         self.settings.setValue("control_panel_width", self.image_editor.control_panel_width)
 
+        self.settings.setValue("log_level", logging.getLevelName(logger.level))
+
         super().closeEvent(event)
 
 
@@ -148,7 +186,6 @@ if __name__ == "__main__":
     # Create and show main window
     window = Chromatify()
     window.show()
-    QTimer.singleShot(0, window.image_editor.set_control_panel_width)
 
     sys.exit(app.exec())
 

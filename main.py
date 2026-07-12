@@ -181,7 +181,7 @@ if __name__ == "__main__":
     app = QApplication(sys.argv)
 
     # Use dark theme
-    qdarktheme.setup_theme()
+    #qdarktheme.setup_theme()
 
     # Create and show main window
     window = Chromatify()

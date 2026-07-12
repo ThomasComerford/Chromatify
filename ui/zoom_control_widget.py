@@ -50,6 +50,7 @@ class ZoomControlWidget(QWidget):
         with QSignalBlocker(self.zoom_slider):
             self.zoom_slider.setRange(0, self.model.stop_count - 1)
             self.zoom_slider.setValue(self.model.index)
+            #self.zoom_slider.setTickInterval(1)
 
 
     def set_enabled(self, enabled: bool) -> None:

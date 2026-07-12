@@ -76,7 +76,6 @@ class ImageGraphicsView(QGraphicsView):
             return
 
         direction = 1 if delta_y > 0 else -1
-        logger.debug(f"Zooming {direction} by {delta_y}")
 
         # Ask the zoom model to step the zoom
         self._zoom_model.step(direction)

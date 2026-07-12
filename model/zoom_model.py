@@ -43,6 +43,10 @@ class ZoomModel(QObject):
     def index(self) -> int:
         return self._index
 
+    @property
+    def anchored_to_fit(self) -> bool:
+        return self._anchored_to_fit
+
 
     def fit_scale(self) -> float:
         if self._image_size is None or self._viewport_size is None:

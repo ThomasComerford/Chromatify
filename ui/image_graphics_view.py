@@ -50,7 +50,7 @@ class ImageGraphicsView(QGraphicsView):
     def _apply_zoom(self, scale: float) -> None:
         if self._pixmap_item is None:
             return
-        if self._zoom_model._anchored_to_fit:   # or add model.is_fit property
+        if self._zoom_model.anchored_to_fit:
             self.fit_image()
         else:
             self.resetTransform()

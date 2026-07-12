@@ -3,7 +3,7 @@ import sys
 import logging
 
 from PyQt6.QtWidgets import QApplication, QMainWindow
-from PyQt6.QtCore import QSettings, QStandardPaths, QSize, QPoint
+from PyQt6.QtCore import QSettings, QStandardPaths, QSize, QPoint, QThread
 from PyQt6.QtGui import QPixmap
 from PyQt6.QtWidgets import QFileDialog
 from PyQt6.QtWidgets import QMessageBox
@@ -11,7 +11,9 @@ from PyQt6.QtWidgets import QMessageBox
 from ui.image_editor import ImageEditor
 from model.image_layer import ImageLayer
 
-import qdarktheme
+from workers.model_load_worker import ModelLoadWorker
+
+#import qdarktheme
 
 
 logging.basicConfig(
@@ -50,21 +52,6 @@ class Chromatify(QMainWindow):
             self.move(100, 100)
 
 
-        # Need to have checkpoint configured
-        if not self.settings.contains("segmentation_checkpoint_path"):
-            message = "No SAM 2 checkpoint configured. Please select a checkpoint to continue."
-            QMessageBox.warning(self, "No SAM 2 checkpoint configured", message)
-            path, _ = QFileDialog.getOpenFileName(self, "Select SAM 2 checkpoint", "", "Checkpoints (*.pt);;All Files (*)")
-            if path:
-                self.settings.setValue("segmentation_checkpoint_path", path)
-
-        self.segmentation_checkpoint_path = self.settings.value("segmentation_checkpoint_path", "")
-
-
-
-
-
-
 
 
 
@@ -84,11 +71,38 @@ class Chromatify(QMainWindow):
 
 
 
-
         self.image_editor = ImageEditor(self.control_panel_width)
         self.setCentralWidget(self.image_editor)
 
         self.image_editor.control_panel.open_requested.connect(self.do_open_image)
+
+
+
+        
+
+
+        # Need to have checkpoint configured
+        if not self.settings.contains("segmentation_checkpoint_path"):
+            message = "No SAM 2 checkpoint configured. Please select a checkpoint to continue."
+            QMessageBox.warning(self, "No SAM 2 checkpoint configured", message)
+            path, _ = QFileDialog.getOpenFileName(self, "Select SAM 2 checkpoint", "", "Checkpoints (*.pt);;All Files (*)")
+            if path:
+                self.settings.setValue("segmentation_checkpoint_path", path)
+
+        self.segmentation_checkpoint_path = self.settings.value("segmentation_checkpoint_path", "")
+        self.segmentation_model_loading_worker = None
+        self.segmentation_model_loading_thread = None
+        self.segmenter = None
+
+
+        # Load SAM2 segmentation model
+        if self.segmentation_checkpoint_path:
+            self._do_load_segmentation_model()
+
+
+
+
+
 
 
         logger.info(f"Chromatify started")
@@ -137,14 +151,15 @@ class Chromatify(QMainWindow):
         self.current_pixmap = pixmap
         self.image_editor.main_view.set_pixmap(pixmap)
         
-        
+
         # Enable the zoom widget
         self.image_editor.control_panel.zoom_control_widget.set_enabled(True)
         zoom_model = self.image_editor.control_panel.zoom_model
         main_view = self.image_editor.main_view
+        zoom_model.reset()
         zoom_model.set_image_size(pixmap.width(), pixmap.height())
         zoom_model.set_viewport_size(main_view.viewport().width(), main_view.viewport().height())
-        zoom_model.snap_to_fit()
+        #zoom_model.snap_to_fit()
 
 
         # Update thumbnail view and fit image
@@ -161,6 +176,11 @@ class Chromatify(QMainWindow):
     def closeEvent(self, event):
         logger.debug("Closing application, saving settings")
 
+        # Wait for segmentation model loading thread to finish, if it's running
+        if self.segmentation_model_loading_thread is not None and self.segmentation_model_loading_thread.isRunning():
+            self.segmentation_model_loading_thread.quit()
+            self.segmentation_model_loading_thread.wait(3000)
+
         # Save window geometry and position
         self.settings.setValue("geometry", self.size())
         self.settings.setValue("position", self.pos())
@@ -170,6 +190,60 @@ class Chromatify(QMainWindow):
         self.settings.setValue("log_level", logging.getLevelName(logger.level))
 
         super().closeEvent(event)
+
+
+    def _do_load_segmentation_model(self):
+        # Create thread
+        thread = QThread()
+
+        # Create worker
+        worker = ModelLoadWorker(self.segmentation_checkpoint_path)
+
+        # Move worker to thread
+        worker.moveToThread(thread)
+
+        # Connect thread signals to worker
+        thread.started.connect(worker.load_model)
+        thread.finished.connect(thread.deleteLater)
+        thread.finished.connect(self._on_segmentation_model_loading_thread_finished)
+
+        # Connect worker signals to thread
+        worker.model_loaded.connect(self._on_segmentation_model_loaded)
+        worker.finished.connect(thread.quit)
+        worker.finished.connect(worker.deleteLater)
+        worker.failed.connect(self._on_segmentation_model_load_failed)
+        worker.failed.connect(worker.deleteLater)
+
+        # Set thread and worker references
+        self.segmentation_model_loading_thread = thread
+        self.segmentation_model_loading_worker = worker
+
+        # Start thread
+        self.segmentation_model_loading_thread.start()
+
+
+    def _on_segmentation_model_loaded(self, segmenter):
+        self.segmentation_model_loading_worker = None
+
+        # Assign segmenter
+        self.segmenter = segmenter
+
+        # Set busy to false
+
+
+
+    def _on_segmentation_model_load_failed(self, message: str):
+        logger.error(f"Failed to load segmentation model: {message}")
+        QMessageBox.error(self, "Failed to load segmentation model", f"Failed to load segmentation model: {message}")
+        self.segmentation_model_loading_worker = None
+        self.segmenter = None
+
+
+
+    def _on_segmentation_model_loading_thread_finished(self):
+        self.segmentation_model_loading_thread = None
+        # Add set_busy call here
+
 
 
 

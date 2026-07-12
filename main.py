@@ -193,6 +193,9 @@ class Chromatify(QMainWindow):
 
 
     def _do_load_segmentation_model(self):
+
+        self.image_editor.busy_overlay.set_busy(True, "Loading model…")
+
         # Create thread
         thread = QThread()
 
@@ -213,6 +216,7 @@ class Chromatify(QMainWindow):
         worker.finished.connect(worker.deleteLater)
         worker.failed.connect(self._on_segmentation_model_load_failed)
         worker.failed.connect(worker.deleteLater)
+        worker.failed.connect(thread.quit)
 
         # Set thread and worker references
         self.segmentation_model_loading_thread = thread
@@ -242,7 +246,9 @@ class Chromatify(QMainWindow):
 
     def _on_segmentation_model_loading_thread_finished(self):
         self.segmentation_model_loading_thread = None
+
         # Add set_busy call here
+        self.image_editor.busy_overlay.set_busy(False)
 
 
 

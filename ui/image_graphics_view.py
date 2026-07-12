@@ -47,6 +47,10 @@ class ImageGraphicsView(QGraphicsView):
         self._zoom_model.zoomChanged.connect(self._apply_zoom)
 
 
+    def set_interaction_enabled(self, enabled: bool):
+        self._interaction_enabled = enabled
+
+
     def _apply_zoom(self, scale: float) -> None:
         if self._pixmap_item is None:
             return

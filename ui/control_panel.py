@@ -10,9 +10,10 @@ from PyQt6.QtWidgets import QSizePolicy
 from PyQt6.QtWidgets import QGraphicsView
 from PyQt6.QtWidgets import QTreeWidget
 from PyQt6.QtWidgets import QHeaderView
-from PyQt6.QtWidgets import QSlider
-from PyQt6.QtWidgets import QLabel
 from PyQt6.QtWidgets import QTreeWidgetItem
+from PyQt6.QtWidgets import QListWidget
+from PyQt6.QtWidgets import QListWidgetItem
+from PyQt6.QtWidgets import QGroupBox
 
 from ui.image_graphics_view import ImageGraphicsView
 from model.zoom_model import ZoomModel
@@ -56,6 +57,51 @@ class ControlPanel(QWidget):
         self.zoom_control_widget = ZoomControlWidget(self.zoom_model)
         layout.addWidget(self.zoom_control_widget)
 
+
+
+        # Add group for selections area
+        selections_group = QGroupBox("Selections")
+        selections_group.setLayout(QVBoxLayout())
+
+        # Add list for managing selections
+        self.selections_list = QListWidget()
+        self.selections_list.setSelectionMode(QListWidget.SelectionMode.MultiSelection)
+        self.selections_list.itemClicked.connect(self._on_selection_item_clicked)
+        selections_group.layout().addWidget(self.selections_list)
+
+        selections_button_layout = QHBoxLayout()
+        selections_button_layout.setSpacing(8)
+        selections_button_layout.addStretch(1)
+
+        # Add button for create new layer from selection
+        self.create_layer_from_selection_button = QPushButton("Create layer from selections")
+        self.create_layer_from_selection_button.clicked.connect(self._on_create_layer_from_selection_clicked)
+        selections_button_layout.addWidget(self.create_layer_from_selection_button)
+
+        # Add delete selection button
+        self.delete_selection_button = QPushButton("Delete selection")
+        self.delete_selection_button.clicked.connect(self._on_delete_selection_clicked)
+        selections_button_layout.addWidget(self.delete_selection_button)
+        selections_group.layout().addLayout(selections_button_layout)
+
+        layout.addWidget(selections_group)
+
+
+        # Add group for colourisation controls
+        colourisation_group = QGroupBox("Colourisation")
+        colourisation_group.setLayout(QHBoxLayout())
+
+        # Add button for Colourise with DDColor
+        self.colourise_ddcolor_button = QPushButton("Colourise with DDColor")
+        self.colourise_ddcolor_button.clicked.connect(self._on_colourise_with_ddcolor)
+        colourisation_group.layout().addWidget(self.colourise_ddcolor_button)
+
+        # Add button for Colourise with DeOldify
+        self.colourise_deoldify_button = QPushButton("Colourise with DeOldify")
+        self.colourise_deoldify_button.clicked.connect(self._on_colourise_with_deoldify)
+        colourisation_group.layout().addWidget(self.colourise_deoldify_button)
+
+        layout.addWidget(colourisation_group)
 
 
         # Add action buttons for layers
@@ -133,6 +179,25 @@ class ControlPanel(QWidget):
 
         #if index < 0 or index >= len(self.image_layers):
 
+        
+        # TODO If the user has switched to a different layer, and a segmenter exists, reset the image set flag
+        #if self.segmenter is not None:
+        #    self.segmenter.reset_image_set_flag()
 
 
 
+
+    def _on_selection_item_clicked(self):
+        pass
+
+    def _on_delete_selection_clicked(self):
+        pass
+
+    def _on_create_layer_from_selection_clicked(self, item: QListWidgetItem):
+        pass
+
+    def _on_colourise_with_ddcolor(self):
+        pass
+
+    def _on_colourise_with_deoldify(self):
+        pass

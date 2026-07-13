@@ -153,7 +153,7 @@ class Chromatify(QMainWindow):
         new_layer.add_to_tree(self.image_editor.control_panel.layer_tree)
 
 
-        # Reset image set flag
+        # Reset segmenter so the next click re-embeds the new image
         if self.segmenter is not None:
             self.segmenter.reset_image_set_flag()
 

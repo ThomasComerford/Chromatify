@@ -50,6 +50,8 @@ class ImageGraphicsView(QGraphicsView):
         self._scene.clear()
         self._pixmap_item = self._scene.addPixmap(pixmap)
         self._scene.setSceneRect(self._pixmap_item.boundingRect())
+        self._mask_item = None
+        self._mask = None
 
 
     def set_zoom_model(self, zoom_model: ZoomModel):
@@ -125,7 +127,7 @@ class ImageGraphicsView(QGraphicsView):
             item_pos = self._pixmap_item.mapFromScene(scene_pos)
             # Check if item position is within pixmap item
             if self._pixmap_item.contains(item_pos):
-                self.image_clicked.emit(scene_pos, left_button_pressed)
+                self.image_clicked.emit(item_pos, left_button_pressed)
                 event.accept()
                 return
 

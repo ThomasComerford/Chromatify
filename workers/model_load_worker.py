@@ -1,28 +1,35 @@
 from PyQt6.QtCore import QObject, pyqtSignal
 import time
 
+from workers.background_worker import BackgroundWorker
+from services.segmentation import Sam2Segmenter, get_model_cfg_for_checkpoint
 
-class ModelLoadWorker(QObject):
+
+
+class ModelLoadWorker(BackgroundWorker):
     model_loaded = pyqtSignal(object)
-    finished = pyqtSignal()
-    failed = pyqtSignal(str)
 
-
-    def __init__(self, model_path: str):
+    def __init__(self, checkpoint: str, device: str = "cuda"):
         super().__init__()
-        self.model_path = model_path
+        self.checkpoint = checkpoint
+        self.device = device
 
     def load_model(self):
         try:
-            segmenter = None
-            for i in range(5):
-                time.sleep(1)
-                print(f"Loading model... {i}")
+            model_cfg = get_model_cfg_for_checkpoint(self.checkpoint)
+            segmenter = Sam2Segmenter(
+                model_cfg,
+                self.checkpoint,
+                device=self.device,
+            )
             self.model_loaded.emit(segmenter)
         except Exception as e:
             self.failed.emit(str(e))
-            return
+        finally:
+            # Always allow the thread to quit so the UI will unblock
+            self.finished.emit()
+
         
-        self.finished.emit()
+
 
 

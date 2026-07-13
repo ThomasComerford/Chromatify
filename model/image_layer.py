@@ -8,11 +8,15 @@ from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import QSpinBox
 from PyQt6.QtCore import Qt
 
+import numpy as np
+from PIL import Image
+
 
 class ImageLayer:
     def __init__(self, name: str, pixmap: QPixmap):
         self.name = name
         self.pixmap = pixmap
+        self.image_rgb = np.array(Image.fromqpixmap(pixmap).convert("RGB"))
         self.visible = True
         self.opacity = 100
         self.locked = False

@@ -1,12 +1,15 @@
 from PyQt6.QtWidgets import QGraphicsView
 from PyQt6.QtWidgets import QGraphicsScene
 
-from PyQt6.QtGui import QPainter
-from PyQt6.QtGui import QPixmap
+from PyQt6.QtGui import QPainter, QPixmap, QImage
 from PyQt6.QtWidgets import QGraphicsPixmapItem
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QPointF, Qt, pyqtSignal
+
+import numpy as np
 
 import logging
+
+from services.image_utils import mask_to_rgba_numpy, MASK_COLOR
 
 from model.zoom_model import ZoomModel
 
@@ -15,6 +18,7 @@ logger = logging.getLogger("Chromatify")
 
 
 class ImageGraphicsView(QGraphicsView):
+    image_clicked = pyqtSignal(QPointF, bool)
     def __init__(self, parent=None):
         super().__init__(parent)
 
@@ -26,15 +30,21 @@ class ImageGraphicsView(QGraphicsView):
  
         self._interaction_enabled = True
 
+        self._mask = None
+        self._mask_item = None
 
 
         # Configure view
         self.setRenderHint(QPainter.RenderHint.Antialiasing)
         self.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-        self.setDragMode(QGraphicsView.DragMode.ScrollHandDrag)
         self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
         self.setResizeAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
         self.setBackgroundBrush(Qt.GlobalColor.black)
+
+        # TODO - add logic to switch between drag modes?
+        #self.setDragMode(QGraphicsView.DragMode.ScrollHandDrag)
+        self.setDragMode(QGraphicsView.DragMode.NoDrag)
+
 
     def set_pixmap(self, pixmap: QPixmap):
         self._scene.clear()
@@ -68,8 +78,68 @@ class ImageGraphicsView(QGraphicsView):
         self.fitInView(self._pixmap_item, Qt.AspectRatioMode.KeepAspectRatio)
 
 
+    def has_mask(self) -> bool:
+        return self._mask is not None
+
+    def set_mask_overlay(self, mask: np.ndarray) -> None:
+        self._mask = mask
+        self._render_mask_overlay()
+
+
+    def _render_mask_overlay(self) -> None:
+        if self._pixmap_item is None or self._mask is None:
+            return
+
+        # Convert numpy array to QPixmap
+        rgba = mask_to_rgba_numpy(self._mask, MASK_COLOR)
+        height, width, _ = rgba.shape
+        image = QImage(rgba.data, width, height, width * 4, QImage.Format.Format_RGBA8888)
+        mask_pixmap = QPixmap.fromImage(image.copy())
+
+        # Add to scene
+        if self._mask_item is None:
+            self._mask_item = self._scene.addPixmap(mask_pixmap)
+            self._mask_item.setZValue(1)
+        else:
+            self._mask_item.setPixmap(mask_pixmap)
+
+
+    def clear_mask_overlay(self) -> None:
+        if self._mask_item is None:
+            self._mask = None
+            return
+        self._scene.removeItem(self._mask_item)
+        self._mask_item = None
+        self._mask = None
+
+
+
+    def mousePressEvent(self, event) -> None:
+        if self._interaction_enabled and self._pixmap_item is not None:
+
+            left_button_pressed = event.button() == Qt.MouseButton.LeftButton
+
+            # Map mouse position to scene position
+            scene_pos = self.mapToScene(event.position().toPoint())
+            # Map scene position to item position
+            item_pos = self._pixmap_item.mapFromScene(scene_pos)
+            # Check if item position is within pixmap item
+            if self._pixmap_item.contains(item_pos):
+                self.image_clicked.emit(scene_pos, left_button_pressed)
+                event.accept()
+                return
+
+        super().mousePressEvent(event)
+
+
 
     def wheelEvent(self, event) -> None:
+
+        # TODO: if a selection exists, zoom should be disabled and we should switch the next mask if it exists
+        # This will mean redrawing the mask overlay and also need to keep track of the current mask index
+
+
+
         if not self._interaction_enabled or self._pixmap_item is None or self._zoom_model is None:
             super().wheelEvent(event)
             return

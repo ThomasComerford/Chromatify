@@ -2,22 +2,27 @@ import os
 import sys
 import logging
 
+import numpy as np
+import torch
+
 from PyQt6.QtWidgets import QApplication, QMainWindow
-from PyQt6.QtCore import QSettings, QStandardPaths, QSize, QPoint, QThread
+from PyQt6.QtCore import QSettings, QStandardPaths, QSize, QPoint, QPointF, QThread
 from PyQt6.QtGui import QPixmap
 from PyQt6.QtWidgets import QFileDialog
 from PyQt6.QtWidgets import QMessageBox
+
+
 
 from ui.image_editor import ImageEditor
 from model.image_layer import ImageLayer
 
 from workers.model_load_worker import ModelLoadWorker
+from workers.segmentation_worker import SegmentationWorker
 
-#import qdarktheme
 
 
 logging.basicConfig(
-    level=logging.INFO,
+    level=logging.DEBUG,
     format="%(asctime)s - %(levelname)s : %(message)s",
     filename="Chromatify.log",
 )
@@ -75,6 +80,7 @@ class Chromatify(QMainWindow):
         self.setCentralWidget(self.image_editor)
 
         self.image_editor.control_panel.open_requested.connect(self.do_open_image)
+        self.image_editor.main_view.image_clicked.connect(self._on_image_clicked)
 
 
 
@@ -92,13 +98,17 @@ class Chromatify(QMainWindow):
         self.segmentation_checkpoint_path = self.settings.value("segmentation_checkpoint_path", "")
         self.segmentation_model_loading_worker = None
         self.segmentation_model_loading_thread = None
+
+        self.segmentation_worker = None
+        self.segmentation_thread = None
+        self.segmentation_running = False
+
         self.segmenter = None
 
 
         # Load SAM2 segmentation model
         if self.segmentation_checkpoint_path:
             self._do_load_segmentation_model()
-
 
 
 
@@ -143,6 +153,11 @@ class Chromatify(QMainWindow):
         new_layer.add_to_tree(self.image_editor.control_panel.layer_tree)
 
 
+        # Reset image set flag
+        if self.segmenter is not None:
+            self.segmenter.reset_image_set_flag()
+
+
         # Initialize selection mask list
         self.selection_masks = []
         self.current_selection_mask = None
@@ -172,6 +187,85 @@ class Chromatify(QMainWindow):
 
 
 
+    def _on_image_clicked(self, click_position: QPointF, left_button_pressed: bool):
+
+        if self.segmentation_running or self.segmenter is None:
+            return
+
+        if self.current_layer is None:
+            return
+
+
+        self.image_editor.busy_overlay.set_busy(True, "Selecting region…")
+
+
+        logger.info(f"Image clicked at {click_position.x()}, {click_position.y()}, left_button_pressed={left_button_pressed}")
+
+
+        # Create thread
+        self.segmentation_thread = QThread()
+
+        # Create worker
+        self.segmentation_worker = SegmentationWorker(
+            self.segmenter,
+            self.current_layer.image_rgb,
+            click_position,
+            left_button_pressed
+        )
+
+        # Move worker to thread
+        self.segmentation_worker.moveToThread(self.segmentation_thread)
+
+        # Connect worker signals to thread and main window
+        self.segmentation_thread.started.connect(self.segmentation_worker.perform_segmentation)
+        self.segmentation_thread.finished.connect(self.segmentation_thread.deleteLater)
+        self.segmentation_thread.finished.connect(self._on_segmentation_thread_finished)
+
+        self.segmentation_worker.segmentation_done.connect(self._on_segmentation_worker_done)
+        self.segmentation_worker.finished.connect(self.segmentation_thread.quit)
+        self.segmentation_worker.finished.connect(self.segmentation_worker.deleteLater)
+
+
+        self.segmentation_worker.failed.connect(self._on_segmentation_worker_failed)
+        self.segmentation_worker.failed.connect(self.segmentation_thread.quit)
+        self.segmentation_worker.failed.connect(self.segmentation_worker.deleteLater)
+
+        self.segmentation_running = True        
+
+        # Start thread
+        self.segmentation_thread.start()
+
+
+
+    def _on_segmentation_worker_done(self, segmentation_result: dict):
+        self.last_segmentation_result = segmentation_result
+
+        highest_scoring_mask = segmentation_result["masks"][int(np.argmax(segmentation_result["scores"]))]
+
+        # Display mask
+        self.image_editor.main_view.set_mask_overlay(highest_scoring_mask)
+
+
+
+
+
+
+
+    def _on_segmentation_worker_failed(self, message: str):
+        logger.error(f"Segmentation worker failed: {message}")
+        QMessageBox.critical(self, "Segmentation failed", f"Segmentation failed: {message}")
+
+    def _on_segmentation_thread_finished(self):
+        self.segmentation_worker = None
+        self.segmentation_thread = None
+        self.segmentation_running = False
+        self.image_editor.busy_overlay.set_busy(False)
+
+
+
+
+
+
 
     def closeEvent(self, event):
         logger.debug("Closing application, saving settings")
@@ -181,36 +275,47 @@ class Chromatify(QMainWindow):
             self.segmentation_model_loading_thread.quit()
             self.segmentation_model_loading_thread.wait(3000)
 
+        # Wait for segmentation thread to finish, if it's running
+        if self.segmentation_thread is not None and self.segmentation_thread.isRunning():
+            self.segmentation_thread.quit()
+            self.segmentation_thread.wait(3000)
+
         # Save window geometry and position
         self.settings.setValue("geometry", self.size())
         self.settings.setValue("position", self.pos())
 
         self.settings.setValue("control_panel_width", self.image_editor.control_panel_width)
-
         self.settings.setValue("log_level", logging.getLevelName(logger.level))
 
         super().closeEvent(event)
 
 
+
+
+
+    # Segmentation model loading functions
     def _do_load_segmentation_model(self):
 
+        # Set UI to busy
         self.image_editor.busy_overlay.set_busy(True, "Loading model…")
+        self.segmentation_running = True
 
         # Create thread
         thread = QThread()
 
         # Create worker
-        worker = ModelLoadWorker(self.segmentation_checkpoint_path)
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+        worker = ModelLoadWorker(self.segmentation_checkpoint_path, device=device)
 
         # Move worker to thread
         worker.moveToThread(thread)
 
-        # Connect thread signals to worker
+        # Connect thread signals to worker and main window
         thread.started.connect(worker.load_model)
         thread.finished.connect(thread.deleteLater)
         thread.finished.connect(self._on_segmentation_model_loading_thread_finished)
 
-        # Connect worker signals to thread
+        # Connect worker signals to thread and main window
         worker.model_loaded.connect(self._on_segmentation_model_loaded)
         worker.finished.connect(thread.quit)
         worker.finished.connect(worker.deleteLater)
@@ -227,27 +332,20 @@ class Chromatify(QMainWindow):
 
 
     def _on_segmentation_model_loaded(self, segmenter):
-        self.segmentation_model_loading_worker = None
-
-        # Assign segmenter
         self.segmenter = segmenter
-
-        # Set busy to false
-
 
 
     def _on_segmentation_model_load_failed(self, message: str):
         logger.error(f"Failed to load segmentation model: {message}")
-        QMessageBox.error(self, "Failed to load segmentation model", f"Failed to load segmentation model: {message}")
-        self.segmentation_model_loading_worker = None
+        QMessageBox.critical(self, "Failed to load segmentation model", f"Failed to load segmentation model: {message}")
         self.segmenter = None
-
+        # TODO - exit application?
 
 
     def _on_segmentation_model_loading_thread_finished(self):
+        self.segmentation_model_loading_worker = None
         self.segmentation_model_loading_thread = None
-
-        # Add set_busy call here
+        self.segmentation_running = False
         self.image_editor.busy_overlay.set_busy(False)
 
 

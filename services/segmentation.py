@@ -1,0 +1,78 @@
+import os
+import torch
+import numpy as np
+
+from sam2.build_sam import build_sam2
+from sam2.sam2_image_predictor import SAM2ImagePredictor
+
+
+
+CHECKPOINT_TO_CONFIG_MAP = {
+    "sam2.1_hiera_small.pt": "sam2.1/sam2.1_hiera_s.yaml",
+    "sam2.1_hiera_base_plus.pt": "sam2.1/sam2.1_hiera_b+.yaml",
+    "sam2.1_hiera_large.pt": "sam2.1/sam2.1_hiera_l.yaml"
+}
+
+
+def get_model_cfg_for_checkpoint(checkpoint: str) -> str:
+    name = os.path.basename(checkpoint)
+    try:
+        config_file = CHECKPOINT_TO_CONFIG_MAP[name]
+        project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        return os.path.join(project_root, "assets", "model-configs", config_file)
+    except KeyError as exc:
+        raise ValueError(f"Unknown SAM 2 checkpoint filename: {name}") from exc
+
+
+def sort_segmentation_results_by_score(masks: np.ndarray, scores: np.ndarray, logits: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    if len(masks) != len(scores) or len(masks) != len(logits):
+        raise ValueError("All should have the same length")
+
+    # Want to give the user multiple masks, but sorted by confidence score
+    sorted_indices = np.argsort(scores)
+    ordered_indices = sorted_indices[::-1]
+    return masks[ordered_indices], scores[ordered_indices], logits[ordered_indices]
+
+
+class Sam2Segmenter:
+    def __init__(self, 
+            model_cfg: str,
+            checkpoint: str,
+            device: str = "cuda"):
+        self.model_cfg = model_cfg
+        self.checkpoint = checkpoint
+        self.device = device
+        self._image_set = False
+        self.predictor = SAM2ImagePredictor(
+            build_sam2(model_cfg, checkpoint, device=device)
+        )
+
+
+    def set_image(self, rgb_numpy: np.ndarray) -> None:
+        if not self._image_set:
+            self.predictor.set_image(rgb_numpy)
+            self._image_set = True
+
+
+    def reset_image_set_flag(self) -> None:
+        self._image_set = False
+
+
+    def predict_from_points(self, points, labels) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        use_cuda = self.device.startswith("cuda") and torch.cuda.is_available()
+        with torch.inference_mode():
+            if use_cuda:
+                with torch.autocast("cuda", dtype=torch.bfloat16):
+                    masks, scores, logits = self.predictor.predict(
+                        point_coords=np.array(points),
+                        point_labels=np.array(labels),
+                        multimask_output=True,
+                    )
+            else:
+                masks, scores, logits = self.predictor.predict(
+                    point_coords=np.array(points),
+                    point_labels=np.array(labels),
+                    multimask_output=True,
+                )
+        return masks, scores, logits
+

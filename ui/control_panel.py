@@ -1,19 +1,12 @@
-from PyQt6.QtCore import QSignalBlocker
 from PyQt6.QtCore import pyqtSignal
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QWidget
-from PyQt6.QtWidgets import QStyle
-from PyQt6.QtWidgets import QVBoxLayout
-from PyQt6.QtWidgets import QHBoxLayout
-from PyQt6.QtWidgets import QPushButton
-from PyQt6.QtWidgets import QSizePolicy
+from PyQt6.QtWidgets import QWidget, QStyle
+from PyQt6.QtWidgets import QVBoxLayout, QHBoxLayout
+from PyQt6.QtWidgets import QPushButton, QLabel, QGroupBox
+from PyQt6.QtWidgets import QSizePolicy, QGroupBox 
 from PyQt6.QtWidgets import QGraphicsView
-from PyQt6.QtWidgets import QTreeWidget
-from PyQt6.QtWidgets import QHeaderView
-from PyQt6.QtWidgets import QTreeWidgetItem
-from PyQt6.QtWidgets import QListWidget
-from PyQt6.QtWidgets import QListWidgetItem
-from PyQt6.QtWidgets import QGroupBox
+from PyQt6.QtWidgets import QTreeWidget, QHeaderView, QTreeWidgetItem
+from PyQt6.QtWidgets import QListWidget, QListWidgetItem
+
 
 from ui.image_graphics_view import ImageGraphicsView
 from model.zoom_model import ZoomModel
@@ -27,6 +20,9 @@ class ControlPanel(QWidget):
     move_layer_up_requested = pyqtSignal()
     move_layer_down_requested = pyqtSignal()
     delete_layer_requested = pyqtSignal()
+    selection_list_item_clicked = pyqtSignal(QListWidgetItem)
+    delete_selection_list_item_requested = pyqtSignal()
+    create_layer_from_selections_requested = pyqtSignal()
 
 
     def __init__(self, parent=None):
@@ -65,22 +61,28 @@ class ControlPanel(QWidget):
 
         # Add list for managing selections
         self.selections_list = QListWidget()
-        self.selections_list.setSelectionMode(QListWidget.SelectionMode.MultiSelection)
-        self.selections_list.itemClicked.connect(self._on_selection_item_clicked)
+        self.selections_list.setSelectionMode(QListWidget.SelectionMode.SingleSelection)
+        self.selections_list.itemClicked.connect(self.selection_list_item_clicked.emit)
+        self.selections_list.itemDoubleClicked.connect(self.selection_list_item_clicked.emit)
         selections_group.layout().addWidget(self.selections_list)
+
+        # Add label for active selection
+        self.pending_selection_label = QLabel("Pending selection: None")
+        selections_group.layout().addWidget(self.pending_selection_label)
 
         selections_button_layout = QHBoxLayout()
         selections_button_layout.setSpacing(8)
         selections_button_layout.addStretch(1)
 
         # Add button for create new layer from selection
-        self.create_layer_from_selection_button = QPushButton("Create layer from selections")
-        self.create_layer_from_selection_button.clicked.connect(self._on_create_layer_from_selection_clicked)
-        selections_button_layout.addWidget(self.create_layer_from_selection_button)
+        self.create_layer_from_selections_button = QPushButton("Create layer from selections")
+        self.create_layer_from_selections_button.clicked.connect(self.create_layer_from_selections_requested.emit)
+        selections_button_layout.addWidget(self.create_layer_from_selections_button)
 
         # Add delete selection button
         self.delete_selection_button = QPushButton("Delete selection")
-        self.delete_selection_button.clicked.connect(self._on_delete_selection_clicked)
+        self.delete_selection_button.clicked.connect(self._on_delete_selection_button_clicked)
+        self.delete_selection_button.setEnabled(False)
         selections_button_layout.addWidget(self.delete_selection_button)
         selections_group.layout().addLayout(selections_button_layout)
 
@@ -185,13 +187,11 @@ class ControlPanel(QWidget):
         #    self.segmenter.reset_image_set_flag()
 
 
+    def _on_delete_selection_button_clicked(self, _checked: bool = False):
+        self.delete_selection_list_item_requested.emit()
 
 
-    def _on_selection_item_clicked(self):
-        pass
 
-    def _on_delete_selection_clicked(self):
-        pass
 
     def _on_create_layer_from_selection_clicked(self, item: QListWidgetItem):
         pass

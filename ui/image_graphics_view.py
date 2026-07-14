@@ -19,6 +19,7 @@ logger = logging.getLogger("Chromatify")
 
 class ImageGraphicsView(QGraphicsView):
     image_clicked = pyqtSignal(QPointF, bool)
+    mask_change_requested = pyqtSignal(int)
     def __init__(self, parent=None):
         super().__init__(parent)
 
@@ -137,25 +138,26 @@ class ImageGraphicsView(QGraphicsView):
 
     def wheelEvent(self, event) -> None:
 
-        # TODO: if a selection exists, zoom should be disabled and we should switch the next mask if it exists
-        # This will mean redrawing the mask overlay and also need to keep track of the current mask index
-
-
-
         if not self._interaction_enabled or self._pixmap_item is None or self._zoom_model is None:
             super().wheelEvent(event)
             return
 
         delta_y = event.angleDelta().y()
-        if delta_y == 0:
-            super().wheelEvent(event)
-            return
-
         direction = 1 if delta_y > 0 else -1
 
-        # Ask the zoom model to step the zoom
-        self._zoom_model.step(direction)
-        event.accept()
+        # If Ctrl is pressed
+        if event.modifiers() == Qt.KeyboardModifier.ControlModifier:
+            self.mask_change_requested.emit(direction)
+            event.accept()
+            return
+        else:
+            if delta_y == 0:
+                super().wheelEvent(event)
+                return
+
+            # Ask the zoom model to step the zoom
+            self._zoom_model.step(direction)
+            event.accept()
 
 
 

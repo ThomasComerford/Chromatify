@@ -6,15 +6,16 @@ import numpy as np
 import torch
 
 from PyQt6.QtWidgets import QApplication, QMainWindow
+from PyQt6.QtWidgets import QFileDialog, QListWidgetItem, QMessageBox
 from PyQt6.QtCore import QSettings, QStandardPaths, QSize, QPoint, QPointF, QThread
-from PyQt6.QtGui import QPixmap
-from PyQt6.QtWidgets import QFileDialog
-from PyQt6.QtWidgets import QMessageBox
-
+from PyQt6.QtGui import QPixmap, QShortcut, QKeySequence
+from PyQt6.QtCore import Qt
 
 
 from ui.image_editor import ImageEditor
 from model.image_layer import ImageLayer
+from model.segmentation import Sam2SegmentationResult
+from model.segmentation import SelectionListEntry
 
 from workers.model_load_worker import ModelLoadWorker
 from workers.segmentation_worker import SegmentationWorker
@@ -57,7 +58,11 @@ class Chromatify(QMainWindow):
             self.move(100, 100)
 
 
-
+        # Use Enter/Return to apply a pending selection
+        enter_shortcut = QShortcut(QKeySequence(Qt.Key.Key_Enter), self)
+        enter_shortcut.activated.connect(self._on_enter_shortcut_activated)
+        return_shortcut = QShortcut(QKeySequence(Qt.Key.Key_Return), self)
+        return_shortcut.activated.connect(self._on_enter_shortcut_activated)
 
 
 
@@ -68,10 +73,10 @@ class Chromatify(QMainWindow):
 
         self.original_image_path = None
         self.current_pixmap = None
+
         self.image_layers = []
         self.current_layer = None
-        self.selection_masks = []
-        self.current_selection_mask = None
+
 
 
 
@@ -79,11 +84,13 @@ class Chromatify(QMainWindow):
         self.image_editor = ImageEditor(self.control_panel_width)
         self.setCentralWidget(self.image_editor)
 
-        self.image_editor.control_panel.open_requested.connect(self.do_open_image)
+        self.image_editor.control_panel.open_requested.connect(self._on_open_image)
         self.image_editor.main_view.image_clicked.connect(self._on_image_clicked)
+        self.image_editor.main_view.mask_change_requested.connect(self._on_mask_change_requested)
 
-
-
+        self.image_editor.control_panel.selection_list_item_clicked.connect(self._on_selection_list_item_clicked)
+        self.image_editor.control_panel.delete_selection_list_item_requested.connect(self._on_delete_selection_list_item_requested)
+        self.image_editor.control_panel.create_layer_from_selections_requested.connect(self._on_create_layer_from_selections_requested)
         
 
 
@@ -104,7 +111,9 @@ class Chromatify(QMainWindow):
         self.segmentation_running = False
 
         self.segmenter = None
-
+        self.selections = []
+        self.active_selection: SelectionListEntry | None = None
+        self.pending_segmentation_result: Sam2SegmentationResult | None = None
 
         # Load SAM2 segmentation model
         if self.segmentation_checkpoint_path:
@@ -112,14 +121,11 @@ class Chromatify(QMainWindow):
 
 
 
-
-
-
         logger.info(f"Chromatify started")
 
 
 
-    def do_open_image(self):
+    def _on_open_image(self):
 
         # Create file dialog
         last_directory = self.settings.value("last_open_directory", "")
@@ -158,13 +164,21 @@ class Chromatify(QMainWindow):
             self.segmenter.reset_image_set_flag()
 
 
-        # Initialize selection mask list
-        self.selection_masks = []
-        self.current_selection_mask = None
+        # Initialize selection variables
+        self.pending_segmentation_result = None
+        self.selections = []
+        self.active_selection = None
 
-        # Set current pixmap and fit image
+        # Clear selections list on control panel, and disable delete selection button
+        self.image_editor.control_panel.selections_list.clear()
+        self.image_editor.control_panel.delete_selection_button.setEnabled(False)
+        self.image_editor.control_panel.create_layer_from_selections_button.setEnabled(False)
+        self.image_editor.control_panel.pending_selection_label.setText("Pending selection: None")
+
+        # Set current pixmap and fit image, and clear any masks
         self.current_pixmap = pixmap
         self.image_editor.main_view.set_pixmap(pixmap)
+        self.image_editor.main_view.clear_mask_overlay()
         
 
         # Enable the zoom widget
@@ -237,23 +251,54 @@ class Chromatify(QMainWindow):
 
 
 
-    def _on_segmentation_worker_done(self, segmentation_result: dict):
-        self.last_segmentation_result = segmentation_result
+    def _on_segmentation_worker_done(self, segmentation_result: Sam2SegmentationResult):
 
-        highest_scoring_mask = segmentation_result["masks"][int(np.argmax(segmentation_result["scores"]))]
+        if self.pending_segmentation_result is not None:
+            self._apply_pending_segmentation_result()
+
+        self.pending_segmentation_result = segmentation_result
 
         # Display mask
-        self.image_editor.main_view.set_mask_overlay(highest_scoring_mask)
+        self.image_editor.main_view.set_mask_overlay(self.pending_segmentation_result.masks[self.pending_segmentation_result.active_mask_index])
+
+        # Update pending selection label
+        self.image_editor.control_panel.pending_selection_label.setText(self.pending_segmentation_result.get_description())
 
 
+    def _on_selection_list_item_clicked(self, item: QListWidgetItem):
+        if item is not None:
+            # Cancel any pending selection
+            self.pending_segmentation_result = None
+            self.image_editor.control_panel.pending_selection_label.setText("Pending selection: None")
+
+            self.active_selection = item.data(Qt.ItemDataRole.UserRole)
+            self.image_editor.control_panel.delete_selection_button.setEnabled(True)
+            self.image_editor.main_view.set_mask_overlay(self.active_selection.mask)
 
 
+    def _on_delete_selection_list_item_requested(self):
+        item = self.image_editor.control_panel.selections_list.currentItem()
+        if item is not None:
+            self.selections.remove(item.data(Qt.ItemDataRole.UserRole))
+            self.image_editor.control_panel.selections_list.takeItem(self.image_editor.control_panel.selections_list.row(item))
+            if self.active_selection == item.data(Qt.ItemDataRole.UserRole):
+                self.active_selection = None
+                self.image_editor.main_view.clear_mask_overlay()
+                self.image_editor.control_panel.delete_selection_button.setEnabled(False)
+                if len(self.selections) == 0:
+                    self.image_editor.control_panel.create_layer_from_selection_button.setEnabled(False)
 
+
+    def _on_create_layer_from_selections_requested(self):
+        if self.active_selection is not None:
+            # TODO
+            pass
 
 
     def _on_segmentation_worker_failed(self, message: str):
         logger.error(f"Segmentation worker failed: {message}")
         QMessageBox.critical(self, "Segmentation failed", f"Segmentation failed: {message}")
+
 
     def _on_segmentation_thread_finished(self):
         self.segmentation_worker = None
@@ -262,9 +307,36 @@ class Chromatify(QMainWindow):
         self.image_editor.busy_overlay.set_busy(False)
 
 
+    def _on_mask_change_requested(self, direction: int):
+        if self.pending_segmentation_result is None:
+            return
+
+        # Change to next available mask
+        self.pending_segmentation_result.change_active_mask_index(direction)
+
+        # Display new mask
+        new_mask = self.pending_segmentation_result.masks[self.pending_segmentation_result.active_mask_index]
+        self.image_editor.main_view.set_mask_overlay(new_mask)
+
+        # Update pending selection label
+        self.image_editor.control_panel.pending_selection_label.setText(self.pending_segmentation_result.get_description())
 
 
+    def _apply_pending_segmentation_result(self):
+        # User either hit Enter or started a new selection
+        if self.pending_segmentation_result is not None:
+            next_selection_id = len(self.selections) + 1
+            self.selections.append(SelectionListEntry.from_segmentation_result(self.pending_segmentation_result, next_selection_id))
+            self.active_selection = self.selections[-1]
+            self.active_selection.add_to_list(self.image_editor.control_panel.selections_list)
+            self.image_editor.control_panel.create_layer_from_selections_button.setEnabled(True)
+            self.image_editor.main_view.set_mask_overlay(self.active_selection.mask)
+            self.image_editor.control_panel.pending_selection_label.setText("Pending selection: None")
+            self.pending_segmentation_result = None
 
+
+    def _on_enter_shortcut_activated(self):
+        self._apply_pending_segmentation_result()
 
 
     def closeEvent(self, event):
@@ -357,9 +429,6 @@ if __name__ == "__main__":
     QApplication.setApplicationName("Chromatify")
 
     app = QApplication(sys.argv)
-
-    # Use dark theme
-    #qdarktheme.setup_theme()
 
     # Create and show main window
     window = Chromatify()

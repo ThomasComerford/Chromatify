@@ -171,9 +171,13 @@ class Chromatify(QMainWindow):
 
         # Clear selections list on control panel, and disable delete selection button
         self.image_editor.control_panel.selections_list.clear()
+        self.image_editor.control_panel.selections_list.clearSelection()
+        self.image_editor.control_panel.selections_list.setCurrentRow(-1)
         self.image_editor.control_panel.delete_selection_button.setEnabled(False)
         self.image_editor.control_panel.create_layer_from_selections_button.setEnabled(False)
-        self.image_editor.control_panel.pending_selection_label.setText("Pending selection: None")
+        self.image_editor.control_panel.pending_selection_label.setText("")
+
+
 
         # Set current pixmap and fit image, and clear any masks
         self.current_pixmap = pixmap
@@ -207,6 +211,14 @@ class Chromatify(QMainWindow):
             return
 
         if self.current_layer is None:
+            return
+
+
+        if not left_button_pressed:
+            # User has clicked with the right button, so cancel any pending selection
+            self.pending_segmentation_result = None
+            self.image_editor.control_panel.pending_selection_label.setText("")
+            self.image_editor.main_view.clear_mask_overlay()
             return
 
 
@@ -269,7 +281,7 @@ class Chromatify(QMainWindow):
         if item is not None:
             # Cancel any pending selection
             self.pending_segmentation_result = None
-            self.image_editor.control_panel.pending_selection_label.setText("Pending selection: None")
+            self.image_editor.control_panel.pending_selection_label.setText("")
 
             self.active_selection = item.data(Qt.ItemDataRole.UserRole)
             self.image_editor.control_panel.delete_selection_button.setEnabled(True)
@@ -286,7 +298,7 @@ class Chromatify(QMainWindow):
                 self.image_editor.main_view.clear_mask_overlay()
                 self.image_editor.control_panel.delete_selection_button.setEnabled(False)
                 if len(self.selections) == 0:
-                    self.image_editor.control_panel.create_layer_from_selection_button.setEnabled(False)
+                    self.image_editor.control_panel.create_layer_from_selections_button.setEnabled(False)
 
 
     def _on_create_layer_from_selections_requested(self):
@@ -325,14 +337,35 @@ class Chromatify(QMainWindow):
     def _apply_pending_segmentation_result(self):
         # User either hit Enter or started a new selection
         if self.pending_segmentation_result is not None:
+
+            # Add to selections list
             next_selection_id = len(self.selections) + 1
-            self.selections.append(SelectionListEntry.from_segmentation_result(self.pending_segmentation_result, next_selection_id))
-            self.active_selection = self.selections[-1]
-            self.active_selection.add_to_list(self.image_editor.control_panel.selections_list)
-            self.image_editor.control_panel.create_layer_from_selections_button.setEnabled(True)
-            self.image_editor.main_view.set_mask_overlay(self.active_selection.mask)
-            self.image_editor.control_panel.pending_selection_label.setText("Pending selection: None")
+            new_selection = SelectionListEntry.from_segmentation_result(self.pending_segmentation_result, next_selection_id)
+            self.selections.append(new_selection)
             self.pending_segmentation_result = None
+            self.image_editor.control_panel.pending_selection_label.setText("")
+
+            # Only enable this button for colourised layers
+            if self.current_layer is not None and not self.current_layer.locked:
+                self.image_editor.control_panel.create_layer_from_selections_button.setEnabled(True)
+
+            # Add to list in control panel
+            new_selection.add_to_list(self.image_editor.control_panel.selections_list)
+
+            # Nothing is currently selected
+            self.active_selection = None
+            self.image_editor.control_panel.selections_list.clearSelection()
+            self.image_editor.control_panel.selections_list.setCurrentRow(-1)
+            self.image_editor.control_panel.delete_selection_button.setEnabled(False)
+
+
+            # Clear selection in control panel
+            self.image_editor.control_panel.selections_list.clearSelection()
+            self.image_editor.control_panel.selections_list.setCurrentRow(-1)
+
+            # TODO - after create, no layer is active and all layers are visible
+            self.image_editor.main_view.set_mask_overlay(new_selection.mask)
+
 
 
     def _on_enter_shortcut_activated(self):

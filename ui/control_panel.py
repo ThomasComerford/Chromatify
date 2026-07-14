@@ -67,16 +67,15 @@ class ControlPanel(QWidget):
         selections_group.layout().addWidget(self.selections_list)
 
         # Add label for active selection
-        self.pending_selection_label = QLabel("Pending selection: None")
+        self.pending_selection_label = QLabel("")
         selections_group.layout().addWidget(self.pending_selection_label)
 
         selections_button_layout = QHBoxLayout()
-        selections_button_layout.setSpacing(8)
-        selections_button_layout.addStretch(1)
 
         # Add button for create new layer from selection
-        self.create_layer_from_selections_button = QPushButton("Create layer from selections")
+        self.create_layer_from_selections_button = QPushButton("New layer from selections")
         self.create_layer_from_selections_button.clicked.connect(self.create_layer_from_selections_requested.emit)
+        self.create_layer_from_selections_button.setEnabled(False)
         selections_button_layout.addWidget(self.create_layer_from_selections_button)
 
         # Add delete selection button

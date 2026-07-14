@@ -36,7 +36,7 @@ class Sam2SegmentationResult:
         width = mask.shape[1]
         height = mask.shape[0]
         pixel_dimensions = f"{width}x{height} pixels"
-        return f"Pending selection: Mask {self.active_mask_index + 1}/{len(self.masks)} - {pixel_dimensions} - score: {self.scores[self.active_mask_index]:.2f}"
+        return f"Mask {self.active_mask_index + 1}/{len(self.masks)} - {pixel_dimensions} - score: {self.scores[self.active_mask_index]:.2f}"
 
 
 class SelectionListEntry:

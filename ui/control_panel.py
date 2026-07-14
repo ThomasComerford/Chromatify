@@ -16,10 +16,12 @@ from ui.zoom_control_widget import ZoomControlWidget
 class ControlPanel(QWidget):
     open_requested = pyqtSignal()
     save_requested = pyqtSignal()
-    new_layer_requested = pyqtSignal()
+    show_preview_requested = pyqtSignal()
     move_layer_up_requested = pyqtSignal()
     move_layer_down_requested = pyqtSignal()
     delete_layer_requested = pyqtSignal()
+    colourise_with_ddcolor_requested = pyqtSignal()
+    colourise_with_deoldify_requested = pyqtSignal()
     selection_list_item_clicked = pyqtSignal(QListWidgetItem)
     delete_selection_list_item_requested = pyqtSignal()
     create_layer_from_selections_requested = pyqtSignal()
@@ -31,7 +33,7 @@ class ControlPanel(QWidget):
         self.setMinimumWidth(200)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setContentsMargins(4, 0, 8, 4)
         layout.setSpacing(8)
 
 
@@ -94,26 +96,29 @@ class ControlPanel(QWidget):
 
         # Add button for Colourise with DDColor
         self.colourise_ddcolor_button = QPushButton("Colourise with DDColor")
-        self.colourise_ddcolor_button.clicked.connect(self._on_colourise_with_ddcolor)
+        self.colourise_ddcolor_button.clicked.connect(self.colourise_with_ddcolor_requested.emit)
         colourisation_group.layout().addWidget(self.colourise_ddcolor_button)
 
         # Add button for Colourise with DeOldify
         self.colourise_deoldify_button = QPushButton("Colourise with DeOldify")
-        self.colourise_deoldify_button.clicked.connect(self._on_colourise_with_deoldify)
+        self.colourise_deoldify_button.clicked.connect(self.colourise_with_deoldify_requested.emit)
         colourisation_group.layout().addWidget(self.colourise_deoldify_button)
 
         layout.addWidget(colourisation_group)
 
+        # Add group for layers
+        layers_group = QGroupBox("Layers")
+        layers_group.setLayout(QVBoxLayout())
 
         # Add action buttons for layers
         layer_actions = QHBoxLayout()
         layer_actions.setSpacing(8)
 
-        self.new_layer_button = QPushButton("New")
-        self.new_layer_button.setToolTip("Create a new layer")
-        self.new_layer_button.clicked.connect(self.new_layer_requested.emit)
-        self.new_layer_button.setEnabled(False)
-        layer_actions.addWidget(self.new_layer_button)
+        self.show_preview_button = QPushButton("Show Preview")
+        self.show_preview_button.setToolTip("Show preview of the final image")
+        self.show_preview_button.clicked.connect(self.show_preview_requested.emit)
+        self.show_preview_button.setEnabled(False)
+        layer_actions.addWidget(self.show_preview_button)
 
         self.layer_up_button = QPushButton()
         self.layer_up_button.setToolTip("Move selected layer up")
@@ -137,7 +142,9 @@ class ControlPanel(QWidget):
         layer_actions.addWidget(self.delete_layer_button)
 
         layer_actions.addStretch(1)
-        layout.addLayout(layer_actions)
+
+        layers_group.layout().addLayout(layer_actions)
+        #layout.addLayout(layer_actions)
 
 
         # Add tree control for layers
@@ -155,9 +162,10 @@ class ControlPanel(QWidget):
         self.layer_tree.setColumnWidth(0, 32)
         self.layer_tree.setColumnWidth(2, 40)
 
-        layout.addWidget(self.layer_tree, stretch=1)
+        layers_group.layout().addWidget(self.layer_tree)
+        #layout.addWidget(self.layer_tree, stretch=1)
 
-
+        layout.addWidget(layers_group)
 
 
         button_row = QHBoxLayout()

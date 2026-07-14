@@ -11,16 +11,18 @@ from PyQt6.QtCore import QSettings, QStandardPaths, QSize, QPoint, QPointF, QThr
 from PyQt6.QtGui import QPixmap, QShortcut, QKeySequence
 from PyQt6.QtCore import Qt
 
-
 from ui.image_editor import ImageEditor
+from ui.ddcolor_panel import DDColorPanel
+from ui.deoldify_panel import DeoldifyPanel
+
 from model.image_layer import ImageLayer
-from model.segmentation import Sam2SegmentationResult
-from model.segmentation import SelectionListEntry
+from model.segmentation import Sam2SegmentationResult, SelectionListEntry
 
 from workers.model_load_worker import ModelLoadWorker
 from workers.segmentation_worker import SegmentationWorker
 
-
+from services.ddcolor_colouriser import DDColorColouriser
+from services.deoldify_colouriser import DeOldifyColouriser
 
 logging.basicConfig(
     level=logging.DEBUG,
@@ -69,6 +71,14 @@ class Chromatify(QMainWindow):
         self.control_panel_width = int(self.settings.value("control_panel_width", 280))
 
 
+        # Set up services for colourisation
+        self.ddcolor_panel = None
+        self.deoldify_panel = None
+        self.ddcolor_colouriser = None
+        self.deoldify_colouriser = None
+
+
+
 
 
         self.original_image_path = None
@@ -91,7 +101,9 @@ class Chromatify(QMainWindow):
         self.image_editor.control_panel.selection_list_item_clicked.connect(self._on_selection_list_item_clicked)
         self.image_editor.control_panel.delete_selection_list_item_requested.connect(self._on_delete_selection_list_item_requested)
         self.image_editor.control_panel.create_layer_from_selections_requested.connect(self._on_create_layer_from_selections_requested)
-        
+
+        self.image_editor.control_panel.colourise_with_ddcolor_requested.connect(self._on_colourise_with_ddcolor)
+        self.image_editor.control_panel.colourise_with_deoldify_requested.connect(self._on_colourise_with_deoldify)
 
 
         # Need to have checkpoint configured
@@ -119,7 +131,8 @@ class Chromatify(QMainWindow):
         if self.segmentation_checkpoint_path:
             self._do_load_segmentation_model()
 
-
+        # Initialise services for colourisation
+        self.initialise_services()
 
         logger.info(f"Chromatify started")
 
@@ -150,8 +163,6 @@ class Chromatify(QMainWindow):
         new_layer.locked = True
         self.image_layers = [new_layer]
         self.current_layer = new_layer
-        
-
 
 
         # Initialize layer list in control panel
@@ -178,7 +189,6 @@ class Chromatify(QMainWindow):
         self.image_editor.control_panel.pending_selection_label.setText("")
 
 
-
         # Set current pixmap and fit image, and clear any masks
         self.current_pixmap = pixmap
         self.image_editor.main_view.set_pixmap(pixmap)
@@ -192,12 +202,21 @@ class Chromatify(QMainWindow):
         zoom_model.reset()
         zoom_model.set_image_size(pixmap.width(), pixmap.height())
         zoom_model.set_viewport_size(main_view.viewport().width(), main_view.viewport().height())
-        #zoom_model.snap_to_fit()
 
 
         # Update thumbnail view and fit image
         self.image_editor.control_panel.thumbnail_view.set_pixmap(pixmap)
         self.image_editor.control_panel.thumbnail_view.fit_image()
+
+
+        # Enable DDColor colourise button if available
+        if self.ddcolor_colouriser.available:
+            self.image_editor.control_panel.colourise_ddcolor_button.setEnabled(True)
+
+        # Enable DeOldify colourise button if available
+        if self.deoldify_colouriser.available:
+            self.image_editor.control_panel.colourise_deoldify_button.setEnabled(True)
+
 
         # Save these
         self.original_image_path = path
@@ -453,6 +472,81 @@ class Chromatify(QMainWindow):
         self.segmentation_running = False
         self.image_editor.busy_overlay.set_busy(False)
 
+
+
+    def _on_colourise_with_ddcolor(self) -> None:
+        if self.current_pixmap is None or not self.original_image_path:
+            QMessageBox.warning(self, "No image", "Open an image before colourising.")
+            return
+
+        if self.ddcolor_panel is not None:
+            self.ddcolor_panel.close()
+
+        self.ddcolor_panel = DDColorPanel(
+            self.settings,
+            self.image_editor.main_view.pixmap_item.pixmap(),
+            self.ddcolor_colouriser,
+            self.original_image_path,
+            self,
+        )
+        self.ddcolor_panel.destroyed.connect(self._on_ddcolor_panel_closed)
+        self.ddcolor_panel.show()
+
+
+    def _on_ddcolor_panel_closed(self) -> None:
+        self.ddcolor_panel = None
+
+
+    def _on_colourise_with_deoldify(self) -> None:
+        if self.current_pixmap is None or not self.original_image_path:
+            QMessageBox.warning(self, "No image", "Open an image before colourising.")
+            return
+
+        if self.deoldify_panel is not None:
+            self.deoldify_panel.close()
+
+        self.deoldify_panel = DeoldifyPanel(
+            self.settings,
+            self.image_editor.main_view.pixmap_item.pixmap(),
+            self.deoldify_colouriser,
+            self.original_image_path,
+            self.settings.value("deoldify_render_factor", 35, type=int),
+            self,
+        )
+        self.deoldify_panel.destroyed.connect(self._on_deoldify_panel_closed)
+        self.deoldify_panel.show()
+
+
+    def _on_deoldify_panel_closed(self) -> None:
+        self.deoldify_panel = None
+
+
+
+
+    def initialise_services(self):
+        self.ddcolor_colouriser = DDColorColouriser(
+            input_file_path = self.settings.value("ddcolor_shared_file_path", "") + "/input/",
+            output_file_path = self.settings.value("ddcolor_shared_file_path", "") + "/output/",
+            hostname=self.settings.value("ddcolor_host", "localhost"),
+            port=int(self.settings.value("ddcolor_port", 5001)),
+        )
+        if not self.ddcolor_colouriser.health_check():
+            logger.error("DDColor Colouriser service is not running or unreachable.")
+            #QMessageBox.warning(self, "Docker Error", "DDColor Colouriser service is not running or unreachable.")
+        else:
+            logger.info("DDColor Colouriser service is reachable.")
+
+        self.deoldify_colouriser = DeOldifyColouriser(
+            input_file_path = self.settings.value("deoldify_shared_file_path", "") + "/input/",
+            output_file_path = self.settings.value("deoldify_shared_file_path", "") + "/output/",
+            hostname=self.settings.value("deoldify_host", "localhost"),
+            port=int(self.settings.value("deoldify_port", 5003)),
+        )
+        if not self.deoldify_colouriser.health_check():
+            logger.error("DeOldify Colouriser service is not running or unreachable.")
+            #QMessageBox.warning(self, "Docker Error", "DeOldify Colouriser service is not running or unreachable.")
+        else:
+            logger.info("DeOldify Colouriser service is reachable.")
 
 
 

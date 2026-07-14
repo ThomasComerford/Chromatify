@@ -20,6 +20,9 @@ class ImageLayer:
         self.visible = True
         self.opacity = 100
         self.locked = False
+        self.tree_item: QTreeWidgetItem | None = None
+        self.visibility_checkbox: QCheckBox | None = None
+        self.opacity_spinbox: QSpinBox | None = None
 
     def add_to_tree(self, tree: QTreeWidget) -> QTreeWidgetItem:
         item = QTreeWidgetItem(["", self.name, ""])
@@ -44,15 +47,20 @@ class ImageLayer:
         if self.locked:
             item.setForeground(1, QColor("gray"))
             visibility.setEnabled(False)
+            opacity.setEnabled(False)
 
         tree.addTopLevelItem(item)
         tree.setItemWidget(item, 0, visibility_cell)
         tree.setItemWidget(item, 2, opacity)
 
+        self.tree_item = item
+        self.visibility_checkbox = visibility
+        self.opacity_spinbox = opacity
+
         return item
 
 
-    def _on_visibility_toggled(self, checked: bool):
+    def _on_visibility_toggled(self, checked: bool) -> None:
         self.visible = checked
     
     def _on_opacity_changed(self, value: int) -> None:

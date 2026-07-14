@@ -4,6 +4,7 @@ from PyQt6.QtCore import Qt
 
 import numpy as np
 
+from services.image_utils import calculate_mask_bounding_box_size
 
 
 class Sam2SegmentationResult:
@@ -33,10 +34,9 @@ class Sam2SegmentationResult:
 
     def get_description(self) -> str:
         mask = self.masks[self.active_mask_index]
-        width = mask.shape[1]
-        height = mask.shape[0]
-        pixel_dimensions = f"{width}x{height} pixels"
-        return f"Mask {self.active_mask_index + 1}/{len(self.masks)} - {pixel_dimensions} - score: {self.scores[self.active_mask_index]:.2f}"
+        width, height = calculate_mask_bounding_box_size(mask)
+        score = self.scores[self.active_mask_index]
+        return f"Mask {self.active_mask_index + 1}/{len(self.masks)} - {width} x {height} px - score: {score:.2f}"
 
 
 class SelectionListEntry:

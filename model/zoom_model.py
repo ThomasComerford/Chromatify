@@ -1,20 +1,20 @@
 from PyQt6.QtCore import QObject, pyqtSignal
 
+_100 = 1.0
+_200 = 2.0
 
 
 class ZoomModel(QObject):
     zoomChanged = pyqtSignal(float)
     stateChanged = pyqtSignal()
 
-    def __init__(self, steps: list[float]):
+    def __init__(self):
         super().__init__()
-        self.fixed_steps = sorted(steps)
         self._image_size: tuple[int, int] | None = None
         self._viewport_size: tuple[int, int] | None = None
         self._stops: list[float | None] = []
         self._index = 0
         self._anchored_to_fit = True
-
 
     def set_image_size(self, width: int, height: int) -> None:
         self._image_size = (width, height)
@@ -24,7 +24,6 @@ class ZoomModel(QObject):
         self._viewport_size = (width, height)
         self._rebuild_stops()
 
-
     def reset(self) -> None:
         self._image_size = None
         self._viewport_size = None
@@ -32,8 +31,6 @@ class ZoomModel(QObject):
         self._index = 0
         self._anchored_to_fit = True
         self.stateChanged.emit()
-
-
 
     @property
     def stop_count(self) -> int:
@@ -47,96 +44,99 @@ class ZoomModel(QObject):
     def anchored_to_fit(self) -> bool:
         return self._anchored_to_fit
 
-
     def fit_scale(self) -> float:
         if self._image_size is None or self._viewport_size is None:
             return 1.0
+
+        # Calculate the fit scale
         image_w, image_h = self._image_size
         view_w, view_h = self._viewport_size
+
+        # Return 1.0 if anything is less than or equal to 0
         if min(image_w, image_h, view_w, view_h) <= 0:
             return 1.0
+
+        # Return minimum of the width and height ratios
         return min(view_w / image_w, view_h / image_h)
 
+    def _should_start_at_fit(self) -> bool:
+        image_w, image_h = self._image_size
+        view_w, view_h = self._viewport_size
+
+        # Should choose fit if image is larger than the view
+        if image_w > view_w or image_h > view_h:
+            return True
+
+        # Avoid using fit at first unless the image uses less than half of the viewport
+        area_ratio = (image_w * image_h) / (view_w * view_h)
+        return area_ratio < 0.5
 
     def effective_scale(self) -> float:
         if self._anchored_to_fit:
             return self.fit_scale()
-        scale = self._stops[self._index]
-        if scale is None:
-            return self.fit_scale()
-        return scale
-
+        return self._stops[self._index]
 
     def magnification_text(self) -> str:
         if self._anchored_to_fit:
             return "Fit image"
-        scale = self._stops[self._index]
-        if scale is None:
-            return "Fit image"
-        return f"{round(scale * 100)}%"
-
+        return f"{round(self._stops[self._index] * 100)}%"
 
     def set_index(self, index: int) -> None:
         if not self._stops:
             return
+
+        # Clamp this
         index = max(0, min(index, len(self._stops) - 1))
-        if index == self._index and not self._selection_changed(index):
+        if index == self._index:
             return
+
         self._index = index
         self._anchored_to_fit = self._stops[index] is None
         self.zoomChanged.emit(self.effective_scale())
         self.stateChanged.emit()
 
-
     def step(self, direction: int) -> None:
-        # Call set_index, with a direction
-        if not self._stops:
-            return
-        self.set_index(self._index + direction)
-
-
-    def snap_to_fit(self) -> None:
-        if None not in self._stops:
-            return
-        self.set_index(self._stops.index(None))
-
-
-    def _selection_changed(self, index: int) -> bool:
-        anchored_to_fit = self._stops[index] is None
-        return anchored_to_fit != self._anchored_to_fit
-
+        if self._stops:
+            self.set_index(self._index + direction)
 
     def _rebuild_stops(self) -> None:
-        selected_scale: float | None = None
-        if self._stops and not self._anchored_to_fit:
-            selected_scale = self._stops[self._index]
+        if self._image_size is None or self._viewport_size is None:
+            self._stops = []
+            self._index = 0
+            self._anchored_to_fit = True
+            self.stateChanged.emit()
+            return
 
-        if not self.fixed_steps:
-            self._stops = [None]
+        is_initial_state = not self._stops
+        previous_scale = None if self._anchored_to_fit else self._stops[self._index]
+
+        # Build the stops, based on fit scale
+        fit = self.fit_scale()
+        if fit < _100:
+            self._stops = [None, _100, _200]
+        elif fit < _200:
+            self._stops = [_100, None, _200]
         else:
-            fit = self.fit_scale()
-            stops: list[float | None] = []
-            fit_inserted = False
+            self._stops = [_100, _200, None]
 
-            for step in self.fixed_steps:
-                if not fit_inserted and fit < step:
-                    stops.append(None)
-                    fit_inserted = True
-                stops.append(step)
-            if not fit_inserted:
-                stops.append(None)
-            self._stops = stops
-
-        if self._anchored_to_fit and None in self._stops:
+        # Figure out index and anchored to fit
+        if is_initial_state:
+            if self._should_start_at_fit():
+                self._index = self._stops.index(None)
+                self._anchored_to_fit = True
+            else:
+                self._index = self._stops.index(_100)
+                self._anchored_to_fit = False
+        elif previous_scale is None:
             self._index = self._stops.index(None)
-        elif selected_scale is not None and selected_scale in self._stops:
-            self._index = self._stops.index(selected_scale)
+            self._anchored_to_fit = True
+        elif previous_scale in self._stops:
+            self._index = self._stops.index(previous_scale)
             self._anchored_to_fit = False
-        else:
-            self._index = max(0, min(self._index, len(self._stops) - 1))
+        else:            
+            self._index = min(self._index, len(self._stops) - 1)
             self._anchored_to_fit = self._stops[self._index] is None
 
+        # Notify
         self.stateChanged.emit()
-        if self._image_size is not None:
-            self.zoomChanged.emit(self.effective_scale())
-
+        self.zoomChanged.emit(self.effective_scale())

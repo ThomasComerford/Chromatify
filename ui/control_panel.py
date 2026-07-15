@@ -50,8 +50,8 @@ class ControlPanel(QWidget):
         layout.addWidget(self.thumbnail_view)
 
 
-        # Set up zoom for 100% and 200%
-        self.zoom_model = ZoomModel(steps=[1.0, 2.0])
+        # Set up zoom model and widget
+        self.zoom_model = ZoomModel()
         self.zoom_control_widget = ZoomControlWidget(self.zoom_model)
         layout.addWidget(self.zoom_control_widget)
 

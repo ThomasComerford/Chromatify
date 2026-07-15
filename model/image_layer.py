@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from PyQt6.QtGui import QPixmap
 from PyQt6.QtWidgets import QTreeWidget
 from PyQt6.QtWidgets import QTreeWidgetItem
@@ -13,12 +15,15 @@ from PIL import Image
 
 
 class ImageLayer:
-    def __init__(self, name: str, pixmap: QPixmap):
+    def __init__(self, name: str, pixmap: QPixmap, parent: 'ImageLayer' | None = None):
         self.name = name
         self.pixmap = pixmap
+        self.parent = parent
         self.image_rgb = np.array(Image.fromqpixmap(pixmap).convert("RGB"))
         self.visible = True
         self.opacity = 100
+        self.child_layer_count = 0
+        self.mask = None
         self.locked = False
         self.tree_item: QTreeWidgetItem | None = None
         self.visibility_checkbox: QCheckBox | None = None

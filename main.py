@@ -3,12 +3,13 @@ import sys
 import logging
 
 import numpy as np
+
 import torch
 
 from PyQt6.QtWidgets import QApplication, QMainWindow
-from PyQt6.QtWidgets import QFileDialog, QListWidgetItem, QMessageBox
+from PyQt6.QtWidgets import QFileDialog, QListWidgetItem, QMessageBox, QTreeWidgetItem
 from PyQt6.QtCore import QSettings, QStandardPaths, QSize, QPoint, QPointF, QThread
-from PyQt6.QtGui import QPixmap, QShortcut, QKeySequence
+from PyQt6.QtGui import QPixmap, QShortcut, QKeySequence, QBitmap, QImage
 from PyQt6.QtCore import Qt
 
 from ui.image_editor import ImageEditor
@@ -24,12 +25,19 @@ from workers.segmentation_worker import SegmentationWorker
 from services.ddcolor_colouriser import DDColorColouriser
 from services.deoldify_colouriser import DeOldifyColouriser
 
+from services.image_utils import apply_mask_as_alpha
+
+
 logging.basicConfig(
     level=logging.DEBUG,
     format="%(asctime)s - %(levelname)s : %(message)s",
     filename="Chromatify.log",
 )
 logger = logging.getLogger("Chromatify")
+
+
+DEFAULT_DDCOLOR_PORT = 5001
+DEFAULT_DEOLDIFY_PORT = 5003
 
 
 
@@ -59,16 +67,11 @@ class Chromatify(QMainWindow):
         else:
             self.move(100, 100)
 
-
         # Use Enter/Return to apply a pending selection
         enter_shortcut = QShortcut(QKeySequence(Qt.Key.Key_Enter), self)
         enter_shortcut.activated.connect(self._on_enter_shortcut_activated)
         return_shortcut = QShortcut(QKeySequence(Qt.Key.Key_Return), self)
         return_shortcut.activated.connect(self._on_enter_shortcut_activated)
-
-
-
-        self.control_panel_width = int(self.settings.value("control_panel_width", 280))
 
 
         # Set up services for colourisation
@@ -78,29 +81,33 @@ class Chromatify(QMainWindow):
         self.deoldify_colouriser = None
 
 
-
-
-
         self.original_image_path = None
         self.current_pixmap = None
 
+        # Model for image layers
         self.image_layers = []
         self.current_layer = None
 
-
-
-
-
+        # Create image editor
+        self.control_panel_width = int(self.settings.value("control_panel_width", 280))
         self.image_editor = ImageEditor(self.control_panel_width)
         self.setCentralWidget(self.image_editor)
 
+        # Connect signals to slots
         self.image_editor.control_panel.open_requested.connect(self._on_open_image)
         self.image_editor.main_view.image_clicked.connect(self._on_image_clicked)
         self.image_editor.main_view.mask_change_requested.connect(self._on_mask_change_requested)
 
+        # Selections
         self.image_editor.control_panel.selection_list_item_clicked.connect(self._on_selection_list_item_clicked)
-        self.image_editor.control_panel.delete_selection_list_item_requested.connect(self._on_delete_selection_list_item_requested)
         self.image_editor.control_panel.create_layer_from_selections_requested.connect(self._on_create_layer_from_selections_requested)
+        self.image_editor.control_panel.delete_selection_list_item_requested.connect(self._on_delete_selection_list_item_requested)
+
+        # Layers
+        self.image_editor.control_panel.layer_list_item_clicked.connect(self._on_layer_list_item_clicked)
+        self.image_editor.control_panel.delete_layer_list_item_requested.connect(self._on_delete_layer_list_item_requested)
+        self.image_editor.control_panel.move_layer_up_requested.connect(self._on_move_layer_up_requested)
+        self.image_editor.control_panel.move_layer_down_requested.connect(self._on_move_layer_down_requested)
 
         self.image_editor.control_panel.colourise_with_ddcolor_requested.connect(self._on_colourise_with_ddcolor)
         self.image_editor.control_panel.colourise_with_deoldify_requested.connect(self._on_colourise_with_deoldify)
@@ -114,6 +121,7 @@ class Chromatify(QMainWindow):
             if path:
                 self.settings.setValue("segmentation_checkpoint_path", path)
 
+        # Segmentation stuff
         self.segmentation_checkpoint_path = self.settings.value("segmentation_checkpoint_path", "")
         self.segmentation_model_loading_worker = None
         self.segmentation_model_loading_thread = None
@@ -137,9 +145,7 @@ class Chromatify(QMainWindow):
         logger.info(f"Chromatify started")
 
 
-
     def _on_open_image(self):
-
         # Create file dialog
         last_directory = self.settings.value("last_open_directory", "")
         path, _ = QFileDialog.getOpenFileName(
@@ -164,16 +170,13 @@ class Chromatify(QMainWindow):
         self.image_layers = [new_layer]
         self.current_layer = new_layer
 
-
         # Initialize layer list in control panel
         self.image_editor.control_panel.layer_tree.clear()
         new_layer.add_to_tree(self.image_editor.control_panel.layer_tree)
 
-
         # Reset segmenter so the next click re-embeds the new image
         if self.segmenter is not None:
             self.segmenter.reset_image_set_flag()
-
 
         # Initialize selection variables
         self.pending_segmentation_result = None
@@ -188,12 +191,10 @@ class Chromatify(QMainWindow):
         self.image_editor.control_panel.create_layer_from_selections_button.setEnabled(False)
         self.image_editor.control_panel.pending_selection_label.setText("")
 
-
         # Set current pixmap and fit image, and clear any masks
         self.current_pixmap = pixmap
         self.image_editor.main_view.set_pixmap(pixmap)
         self.image_editor.main_view.clear_mask_overlay()
-        
 
         # Enable the zoom widget
         self.image_editor.control_panel.zoom_control_widget.set_enabled(True)
@@ -203,11 +204,9 @@ class Chromatify(QMainWindow):
         zoom_model.set_image_size(pixmap.width(), pixmap.height())
         zoom_model.set_viewport_size(main_view.viewport().width(), main_view.viewport().height())
 
-
         # Update thumbnail view and fit image
         self.image_editor.control_panel.thumbnail_view.set_pixmap(pixmap)
         self.image_editor.control_panel.thumbnail_view.fit_image()
-
 
         # Enable DDColor colourise button if available
         if self.ddcolor_colouriser.available:
@@ -217,12 +216,15 @@ class Chromatify(QMainWindow):
         if self.deoldify_colouriser.available:
             self.image_editor.control_panel.colourise_deoldify_button.setEnabled(True)
 
-
         # Save these
         self.original_image_path = path
         self.settings.setValue("last_open_directory", os.path.dirname(path))
 
 
+
+    # ------------------------------------------------------------------------------------------------
+    # Image segmentation
+    # ------------------------------------------------------------------------------------------------
 
     def _on_image_clicked(self, click_position: QPointF, left_button_pressed: bool):
 
@@ -232,7 +234,6 @@ class Chromatify(QMainWindow):
         if self.current_layer is None:
             return
 
-
         if not left_button_pressed:
             # User has clicked with the right button, so cancel any pending selection
             self.pending_segmentation_result = None
@@ -240,12 +241,8 @@ class Chromatify(QMainWindow):
             self.image_editor.main_view.clear_mask_overlay()
             return
 
-
         self.image_editor.busy_overlay.set_busy(True, "Selecting region…")
-
-
         logger.info(f"Image clicked at {click_position.x()}, {click_position.y()}, left_button_pressed={left_button_pressed}")
-
 
         # Create thread
         self.segmentation_thread = QThread()
@@ -270,7 +267,6 @@ class Chromatify(QMainWindow):
         self.segmentation_worker.finished.connect(self.segmentation_thread.quit)
         self.segmentation_worker.finished.connect(self.segmentation_worker.deleteLater)
 
-
         self.segmentation_worker.failed.connect(self._on_segmentation_worker_failed)
         self.segmentation_worker.failed.connect(self.segmentation_thread.quit)
         self.segmentation_worker.failed.connect(self.segmentation_worker.deleteLater)
@@ -283,7 +279,6 @@ class Chromatify(QMainWindow):
 
 
     def _on_segmentation_worker_done(self, segmentation_result: Sam2SegmentationResult):
-
         if self.pending_segmentation_result is not None:
             self._apply_pending_segmentation_result()
 
@@ -295,35 +290,6 @@ class Chromatify(QMainWindow):
         # Update pending selection label
         self.image_editor.control_panel.pending_selection_label.setText(self.pending_segmentation_result.get_description())
 
-
-    def _on_selection_list_item_clicked(self, item: QListWidgetItem):
-        if item is not None:
-            # Cancel any pending selection
-            self.pending_segmentation_result = None
-            self.image_editor.control_panel.pending_selection_label.setText("")
-
-            self.active_selection = item.data(Qt.ItemDataRole.UserRole)
-            self.image_editor.control_panel.delete_selection_button.setEnabled(True)
-            self.image_editor.main_view.set_mask_overlay(self.active_selection.mask)
-
-
-    def _on_delete_selection_list_item_requested(self):
-        item = self.image_editor.control_panel.selections_list.currentItem()
-        if item is not None:
-            self.selections.remove(item.data(Qt.ItemDataRole.UserRole))
-            self.image_editor.control_panel.selections_list.takeItem(self.image_editor.control_panel.selections_list.row(item))
-            if self.active_selection == item.data(Qt.ItemDataRole.UserRole):
-                self.active_selection = None
-                self.image_editor.main_view.clear_mask_overlay()
-                self.image_editor.control_panel.delete_selection_button.setEnabled(False)
-                if len(self.selections) == 0:
-                    self.image_editor.control_panel.create_layer_from_selections_button.setEnabled(False)
-
-
-    def _on_create_layer_from_selections_requested(self):
-        if self.active_selection is not None:
-            # TODO
-            pass
 
 
     def _on_segmentation_worker_failed(self, message: str):
@@ -377,7 +343,6 @@ class Chromatify(QMainWindow):
             self.image_editor.control_panel.selections_list.setCurrentRow(-1)
             self.image_editor.control_panel.delete_selection_button.setEnabled(False)
 
-
             # Clear selection in control panel
             self.image_editor.control_panel.selections_list.clearSelection()
             self.image_editor.control_panel.selections_list.setCurrentRow(-1)
@@ -386,40 +351,11 @@ class Chromatify(QMainWindow):
             self.image_editor.main_view.set_mask_overlay(new_selection.mask)
 
 
-
     def _on_enter_shortcut_activated(self):
         self._apply_pending_segmentation_result()
 
 
-    def closeEvent(self, event):
-        logger.debug("Closing application, saving settings")
-
-        # Wait for segmentation model loading thread to finish, if it's running
-        if self.segmentation_model_loading_thread is not None and self.segmentation_model_loading_thread.isRunning():
-            self.segmentation_model_loading_thread.quit()
-            self.segmentation_model_loading_thread.wait(3000)
-
-        # Wait for segmentation thread to finish, if it's running
-        if self.segmentation_thread is not None and self.segmentation_thread.isRunning():
-            self.segmentation_thread.quit()
-            self.segmentation_thread.wait(3000)
-
-        # Save window geometry and position
-        self.settings.setValue("geometry", self.size())
-        self.settings.setValue("position", self.pos())
-
-        self.settings.setValue("control_panel_width", self.image_editor.control_panel_width)
-        self.settings.setValue("log_level", logging.getLevelName(logger.level))
-
-        super().closeEvent(event)
-
-
-
-
-
-    # Segmentation model loading functions
     def _do_load_segmentation_model(self):
-
         # Set UI to busy
         self.image_editor.busy_overlay.set_busy(True, "Loading model…")
         self.segmentation_running = True
@@ -474,6 +410,221 @@ class Chromatify(QMainWindow):
 
 
 
+    # ------------------------------------------------------------------------------------------------
+    # Selection management
+    # ------------------------------------------------------------------------------------------------
+
+    def _on_selection_list_item_clicked(self, item: QListWidgetItem):
+        if item is not None:
+            # Cancel any pending selection
+            self.pending_segmentation_result = None
+            self.image_editor.control_panel.pending_selection_label.setText("")
+
+            self.active_selection = item.data(Qt.ItemDataRole.UserRole)
+            self.image_editor.control_panel.delete_selection_button.setEnabled(True)
+            self.image_editor.main_view.set_mask_overlay(self.active_selection.mask)
+
+
+    def _on_delete_selection_list_item_requested(self, item: QListWidgetItem):
+        item = self.image_editor.control_panel.selections_list.currentItem()
+        if item is not None:
+            self.selections.remove(item.data(Qt.ItemDataRole.UserRole))
+            self.image_editor.control_panel.selections_list.takeItem(self.image_editor.control_panel.selections_list.row(item))
+            if self.active_selection == item.data(Qt.ItemDataRole.UserRole):
+                self.active_selection = None
+                self.image_editor.main_view.clear_mask_overlay()
+                self.image_editor.control_panel.delete_selection_button.setEnabled(False)
+                if len(self.selections) == 0:
+                    self.image_editor.control_panel.create_layer_from_selections_button.setEnabled(False)
+
+
+    def _clear_pending_selections(self):
+        # Clear out selections and mask overlay
+        self.selections = []
+        self.active_selection = None
+        self.image_editor.main_view.clear_mask_overlay()
+
+        # Clear out selection list in control panel
+        self.image_editor.control_panel.selections_list.clear()
+        self.image_editor.control_panel.selections_list.clearSelection()
+        self.image_editor.control_panel.selections_list.setCurrentRow(-1)
+
+        # Disable buttons in control panel
+        self.image_editor.control_panel.delete_selection_button.setEnabled(False)
+        self.image_editor.control_panel.create_layer_from_selections_button.setEnabled(False)
+        self.image_editor.control_panel.pending_selection_label.setText("")
+
+
+
+    # ------------------------------------------------------------------------------------------------
+    # Layer management
+    # ------------------------------------------------------------------------------------------------
+
+    def _on_layer_list_item_clicked(self, item: QTreeWidgetItem):
+        if item is not None:
+            # Find the layer in the image layers list
+            for layer in self.image_layers:
+                if layer.tree_item == item:
+                    self.current_layer = layer
+                    break
+
+            self.display_current_layer()
+
+
+    def display_current_layer(self):
+        # Set current pixmap and fit image, and clear any masks
+        self.current_pixmap = self.current_layer.pixmap
+        self.image_editor.main_view.set_pixmap(self.current_pixmap)
+        self.image_editor.main_view.clear_mask_overlay()
+
+        # Update thumbnail view and fit image
+        self.image_editor.control_panel.thumbnail_view.set_pixmap(self.current_pixmap)
+        self.image_editor.control_panel.thumbnail_view.fit_image()
+
+        # If a segmenter exists, reset the image set flag
+        if self.segmenter is not None:
+            self.segmenter.reset_image_set_flag()
+
+        # Update UI buttons
+        self._update_control_panel_buttons()
+
+
+    def _on_create_layer_from_selections_requested(self):
+        if self.selections is not None and len(self.selections) > 0:
+            # Increment child layer count
+            self.current_layer.child_layer_count += 1
+
+            # Make a new numpy array that matches the shape of the pixmap
+            new_layer_mask = np.zeros((self.current_layer.pixmap.height(), self.current_layer.pixmap.width()), dtype=np.uint8)
+
+            # Combine all selections into a single mask
+            for selection in self.selections:
+                new_layer_mask = np.bitwise_or(new_layer_mask, (selection.mask.astype(np.uint8) * 255))
+
+            # Apply mask as alpha channel
+            new_layer_pixmap = apply_mask_as_alpha(self.current_layer.pixmap, new_layer_mask)
+
+            # Make new layer and set current layer as parent
+            new_layer_name = f"{self.current_layer.name} - Mask {self.current_layer.child_layer_count:02d}"
+            new_layer = ImageLayer(new_layer_name, new_layer_pixmap, self.current_layer)
+            new_layer.mask = new_layer_mask
+
+            # Add to image layers list and set current layer
+            self.image_layers.insert(self.image_layers.index(self.current_layer) + 1, new_layer)
+            self.current_layer = new_layer
+            self.current_pixmap = self.current_layer.pixmap
+            self.image_editor.main_view.set_pixmap(self.current_pixmap)
+
+            # Add to layer list in control panel
+            new_layer.add_to_tree(self.image_editor.control_panel.layer_tree)
+
+            # Reset selection list and UI controls
+            self._clear_pending_selections()
+
+            # Select new layer
+            self.image_editor.control_panel.layer_tree.setCurrentItem(new_layer.tree_item)
+
+
+    def _on_delete_layer_list_item_requested(self, item: QTreeWidgetItem):
+        if item is not None:
+            # Find the layer in the image layers list
+            for layer in self.image_layers:
+                if layer.tree_item == item:
+                    if self._layer_has_children(layer):
+                        QMessageBox.warning(self, "Unable to delete", "Layer has children, cannot delete - disable it instead")
+                        return
+
+                    if layer.parent is not None:
+                        layer.parent.child_layer_count -= 1
+
+                    if layer == self.image_layers[-1]:
+                        # If this is the last layer, set current layer to the previous layer
+                        self.current_layer = self.image_layers[-2]
+                    else:
+                        # If this is not the last layer, set current layer to the next layer
+                        self.current_layer = self.image_layers[self.image_layers.index(layer) + 1]
+
+                    # Remove from image layers list
+                    self.image_layers.remove(layer)
+
+                    # Set current pixmap and fit image, and clear any masks
+                    self.current_pixmap = self.current_layer.pixmap
+                    self.image_editor.main_view.set_pixmap(self.current_pixmap)
+                    self.image_editor.main_view.clear_mask_overlay()
+                    break
+
+            self.image_editor.control_panel.layer_tree.takeTopLevelItem(self.image_editor.control_panel.layer_tree.indexOfTopLevelItem(item))
+            self._update_control_panel_buttons()
+
+
+    def _layer_has_children(self, layer: ImageLayer) -> bool:
+        return len([child for child in self.image_layers if child.parent == layer]) > 0
+
+
+    def _on_move_layer_up_requested(self, item: QTreeWidgetItem):
+        if item is not None:
+            current_index = self.image_editor.control_panel.layer_tree.indexOfTopLevelItem(item)
+            # Only move if not the first layer
+            if current_index > 1:
+                #previous_item = self.image_editor.control_panel.layer_tree.topLevelItem(current_index - 1)
+                self.image_editor.control_panel.layer_tree.takeTopLevelItem(current_index)
+                self.image_editor.control_panel.layer_tree.insertTopLevelItem(current_index - 1, item)
+
+                # Rearrange layer list in model
+                self.image_layers.insert(current_index - 1, self.image_layers.pop(current_index))
+
+                # Update UI buttons
+                self._update_control_panel_buttons()
+
+
+
+    def _on_move_layer_down_requested(self, item: QTreeWidgetItem):
+        if item is not None:
+            current_index = self.image_editor.control_panel.layer_tree.indexOfTopLevelItem(item)
+            # Only move if not the first layer
+            if current_index < self.image_editor.control_panel.layer_tree.topLevelItemCount() - 1:
+                #next_item = self.image_editor.control_panel.layer_tree.topLevelItem(current_index + 1)
+                self.image_editor.control_panel.layer_tree.takeTopLevelItem(current_index)
+                self.image_editor.control_panel.layer_tree.insertTopLevelItem(current_index + 1, item)
+
+                # Rearrange layer list in model
+                self.image_layers.insert(current_index + 1, self.image_layers.pop(current_index))
+
+                # Update UI buttons
+                self._update_control_panel_buttons()
+
+
+    def _update_control_panel_buttons(self):
+        if self.current_layer is not None and self.current_layer.tree_item is not None:
+            control_panel = self.image_editor.control_panel
+            top_level_index = control_panel.layer_tree.indexOfTopLevelItem(self.current_layer.tree_item)
+
+            # Enable move layer up button if the current layer is not the first or second layer and is not locked
+            if top_level_index > 1:
+                control_panel.layer_up_button.setEnabled(not self.current_layer.locked)
+            else:
+                control_panel.layer_up_button.setEnabled(False)
+                
+            # Enable move layer down button if the current layer is not the last layer and is not locked
+            if top_level_index < control_panel.layer_tree.topLevelItemCount() - 1:
+                control_panel.layer_down_button.setEnabled(not self.current_layer.locked)
+            else:
+                control_panel.layer_down_button.setEnabled(False)
+
+            if self.current_layer.child_layer_count == 0 and not self.current_layer.locked:
+                control_panel.delete_layer_button.setEnabled(True)
+            else:
+                control_panel.delete_layer_button.setEnabled(False)
+
+            control_panel.colourise_ddcolor_button.setEnabled(self.current_layer.locked)
+            control_panel.colourise_deoldify_button.setEnabled(self.current_layer.locked)
+
+
+
+    # ------------------------------------------------------------------------------------------------
+    # Colourisation
+    # ------------------------------------------------------------------------------------------------
+
     def _on_colourise_with_ddcolor(self) -> None:
         if self.current_pixmap is None or not self.original_image_path:
             QMessageBox.warning(self, "No image", "Open an image before colourising.")
@@ -521,14 +672,12 @@ class Chromatify(QMainWindow):
         self.deoldify_panel = None
 
 
-
-
     def initialise_services(self):
         self.ddcolor_colouriser = DDColorColouriser(
             input_file_path = self.settings.value("ddcolor_shared_file_path", "") + "/input/",
             output_file_path = self.settings.value("ddcolor_shared_file_path", "") + "/output/",
             hostname=self.settings.value("ddcolor_host", "localhost"),
-            port=int(self.settings.value("ddcolor_port", 5001)),
+            port=int(self.settings.value("ddcolor_port", DEFAULT_DDCOLOR_PORT)),
         )
         if not self.ddcolor_colouriser.health_check():
             logger.error("DDColor Colouriser service is not running or unreachable.")
@@ -540,7 +689,7 @@ class Chromatify(QMainWindow):
             input_file_path = self.settings.value("deoldify_shared_file_path", "") + "/input/",
             output_file_path = self.settings.value("deoldify_shared_file_path", "") + "/output/",
             hostname=self.settings.value("deoldify_host", "localhost"),
-            port=int(self.settings.value("deoldify_port", 5003)),
+            port=int(self.settings.value("deoldify_port", DEFAULT_DEOLDIFY_PORT)),
         )
         if not self.deoldify_colouriser.health_check():
             logger.error("DeOldify Colouriser service is not running or unreachable.")
@@ -548,6 +697,28 @@ class Chromatify(QMainWindow):
         else:
             logger.info("DeOldify Colouriser service is reachable.")
 
+
+    def closeEvent(self, event):
+        logger.debug("Closing application, saving settings")
+
+        # Wait for segmentation model loading thread to finish, if it's running
+        if self.segmentation_model_loading_thread is not None and self.segmentation_model_loading_thread.isRunning():
+            self.segmentation_model_loading_thread.quit()
+            self.segmentation_model_loading_thread.wait(3000)
+
+        # Wait for segmentation thread to finish, if it's running
+        if self.segmentation_thread is not None and self.segmentation_thread.isRunning():
+            self.segmentation_thread.quit()
+            self.segmentation_thread.wait(3000)
+
+        # Save window geometry and position
+        self.settings.setValue("geometry", self.size())
+        self.settings.setValue("position", self.pos())
+
+        self.settings.setValue("control_panel_width", self.image_editor.control_panel_width)
+        self.settings.setValue("log_level", logging.getLevelName(logger.level))
+
+        super().closeEvent(event)
 
 
 

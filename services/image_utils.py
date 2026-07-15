@@ -1,4 +1,4 @@
-from PyQt6.QtGui import QPixmap, QColor, QPainter
+from PyQt6.QtGui import QPixmap, QColor, QPainter, QImage
 from PyQt6.QtCore import Qt, QPoint
 from PIL import Image
 from PIL.ImageQt import ImageQt
@@ -159,4 +159,19 @@ def merge_pixmap_l_with_ab(
 
     return pil_to_qpixmap(merged.convert("RGB"))
 
+
+def apply_mask_as_alpha(pixmap: QPixmap, mask: np.ndarray) -> QPixmap:
+    """
+    Apply a mask as an alpha channel to a pixmap
+    """
+    # Convert the pixmap to a PIL image
+    rgb = Image.fromqpixmap(pixmap).convert("RGB")
+
+    # Convert the PIL image to an RGBA image
+    rgba = rgb.convert("RGBA")
+
+    # Convert the mask to a PIL image
+    rgba.putalpha(Image.fromarray(mask.astype(np.uint8), mode="L"))
+    qimage = ImageQt(rgba) 
+    return QPixmap.fromImage(qimage.copy())
 

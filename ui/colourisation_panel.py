@@ -14,6 +14,7 @@ class ColourisationPanel(QMainWindow):
             # Create new image layer
             layer = ImageLayer(layer_name, pixmap)
             self.parent.image_layers.append(layer)
+            self.parent.current_layer = layer
 
             # Add new image layer to layer tree
             layer.add_to_tree(self.parent.image_editor.control_panel.layer_tree)
@@ -23,6 +24,10 @@ class ColourisationPanel(QMainWindow):
 
             # Close the panel
             self.close()
+
+            # Display the new layer
+            self.parent.display_current_layer()
+
 
     def showEvent(self, event):
         super().showEvent(event)

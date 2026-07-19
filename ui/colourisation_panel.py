@@ -24,7 +24,7 @@ class ColourisationPanel(QMainWindow):
             selection_rect = self._build_selection_rect(selection)
             if selection_rect is not None:
                 self.context_calculator = ImageContextCalculator(pixmap, selection_rect)
-                self.current_context_percent = self.context_calculator.slider_initial()
+                self.current_context_percent = self.context_calculator.initial_context_increase()
 
         self._image_view = ImageGraphicsView()
         self._image_view.set_pixmap(self._get_pixmap())

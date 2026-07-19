@@ -1,5 +1,7 @@
-import requests
 from logging import getLogger
+
+import requests
+
 logger = getLogger("Chromatify")
 
 

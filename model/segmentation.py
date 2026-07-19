@@ -1,8 +1,6 @@
-from PyQt6.QtWidgets import QListWidget, QListWidgetItem
-from PyQt6.QtCore import QPointF
-from PyQt6.QtCore import Qt
-
 import numpy as np
+from PyQt6.QtCore import QPointF, Qt
+from PyQt6.QtWidgets import QListWidget, QListWidgetItem
 
 from services.image_utils import calculate_mask_bounding_box_size
 

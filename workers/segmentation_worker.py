@@ -1,13 +1,11 @@
-from PyQt6.QtCore import QPointF, pyqtSignal
-
-from services.segmentation import Sam2Segmenter
-from services.segmentation import sort_segmentation_results_by_score
-
-from model.segmentation import Sam2SegmentationResult
-from workers.background_worker import BackgroundWorker
+import logging
 
 import numpy as np
-import logging
+from PyQt6.QtCore import QPointF, pyqtSignal
+
+from model.segmentation import Sam2SegmentationResult
+from services.segmentation import Sam2Segmenter
+from workers.background_worker import BackgroundWorker
 
 logger = logging.getLogger(__name__)
 

@@ -1,17 +1,17 @@
 from __future__ import annotations
 
-from PyQt6.QtGui import QPixmap
-from PyQt6.QtWidgets import QTreeWidget
-from PyQt6.QtWidgets import QTreeWidgetItem
-from PyQt6.QtWidgets import QCheckBox
-from PyQt6.QtWidgets import QWidget
-from PyQt6.QtWidgets import QHBoxLayout
-from PyQt6.QtGui import QColor
-from PyQt6.QtWidgets import QSpinBox
-from PyQt6.QtCore import Qt
-
 import numpy as np
 from PIL import Image
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QColor, QPixmap
+from PyQt6.QtWidgets import (
+    QCheckBox,
+    QHBoxLayout,
+    QSpinBox,
+    QTreeWidget,
+    QTreeWidgetItem,
+    QWidget,
+)
 
 
 class ImageLayer:

@@ -1,17 +1,23 @@
-import os
-
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QComboBox, QPushButton, QLabel, QMessageBox, QSlider
-from PyQt6.QtCore import QSettings, QSize, QPoint, pyqtSignal, Qt
-from PyQt6.QtGui import QPixmap, QCloseEvent
-from PyQt6.QtWidgets import QApplication
-
-from ui.colourisation_panel import ColourisationPanel
-
-from services.ddcolor_colouriser import DDColorColouriser
+from logging import getLogger
 
 import numpy as np
+from PyQt6.QtCore import QPoint, QSettings, QSize, Qt, pyqtSignal
+from PyQt6.QtGui import QCloseEvent, QPixmap
+from PyQt6.QtWidgets import (
+    QApplication,
+    QComboBox,
+    QHBoxLayout,
+    QLabel,
+    QMessageBox,
+    QPushButton,
+    QSlider,
+    QVBoxLayout,
+    QWidget,
+)
 
-from logging import getLogger
+from services.ddcolor_colouriser import DDColorColouriser
+from ui.colourisation_panel import ColourisationPanel
+
 logger = getLogger("Chromatify")
 
 
@@ -132,7 +138,7 @@ class DDColorPanel(ColourisationPanel):
         self.colourise_button.setEnabled(False)
 
         # if Shift is held, do not scale the image
-        scale_image = not (Qt.KeyboardModifier.ShiftModifier in QApplication.keyboardModifiers())
+        scale_image = (Qt.KeyboardModifier.ShiftModifier not in QApplication.keyboardModifiers())
         logger.debug(f"Scale image: {scale_image}")
 
         # if Control is held, use white background
@@ -141,7 +147,7 @@ class DDColorPanel(ColourisationPanel):
             background = Qt.GlobalColor.white
         logger.debug(f"Background colour: {background}")
 
-        logger.info(f"Calling DDColor Colouriser service to colourise image")
+        logger.info("Calling DDColor Colouriser service to colourise image")
 
 
         try:

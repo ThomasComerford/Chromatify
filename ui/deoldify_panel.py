@@ -1,14 +1,22 @@
-from PyQt6.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout, QPushButton, QComboBox, QLabel, QSlider, QMessageBox
-from PyQt6.QtGui import QPixmap, QCloseEvent
-from PyQt6.QtCore import QSettings, pyqtSignal, QPoint, QSize, Qt, QRect
+from logging import getLogger
 
-from ui.image_graphics_view import ImageGraphicsView
+import numpy as np
+from PyQt6.QtCore import QPoint, QSettings, QSize, Qt, pyqtSignal
+from PyQt6.QtGui import QCloseEvent, QPixmap
+from PyQt6.QtWidgets import (
+    QComboBox,
+    QHBoxLayout,
+    QLabel,
+    QMessageBox,
+    QPushButton,
+    QSlider,
+    QVBoxLayout,
+    QWidget,
+)
+
 from services.deoldify_colouriser import DeOldifyColouriser
 from ui.colourisation_panel import ColourisationPanel
 
-import numpy as np
-
-from logging import getLogger
 logger = getLogger("Chromatify")
 
 

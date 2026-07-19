@@ -1,11 +1,9 @@
 import os
-import torch
-import numpy as np
 
+import numpy as np
+import torch
 from sam2.build_sam import build_sam2
 from sam2.sam2_image_predictor import SAM2ImagePredictor
-
-
 
 CHECKPOINT_TO_CONFIG_MAP = {
     "sam2.1_hiera_small.pt": "sam2.1/sam2.1_hiera_s.yaml",

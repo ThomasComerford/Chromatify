@@ -1,5 +1,5 @@
-from PyQt6.QtWidgets import QWidget, QSlider, QLabel, QHBoxLayout
-from PyQt6.QtCore import Qt, QSignalBlocker
+from PyQt6.QtCore import QSignalBlocker, Qt
+from PyQt6.QtWidgets import QHBoxLayout, QLabel, QSlider, QWidget
 
 from model.zoom_model import ZoomModel
 

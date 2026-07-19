@@ -1,15 +1,23 @@
 from PyQt6.QtCore import pyqtSignal
-from PyQt6.QtWidgets import QWidget, QStyle
-from PyQt6.QtWidgets import QVBoxLayout, QHBoxLayout
-from PyQt6.QtWidgets import QPushButton, QLabel, QGroupBox
-from PyQt6.QtWidgets import QSizePolicy, QGroupBox 
-from PyQt6.QtWidgets import QGraphicsView
-from PyQt6.QtWidgets import QTreeWidget, QHeaderView, QTreeWidgetItem
-from PyQt6.QtWidgets import QListWidget, QListWidgetItem
+from PyQt6.QtWidgets import (
+    QGraphicsView,
+    QGroupBox,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QListWidget,
+    QListWidgetItem,
+    QPushButton,
+    QSizePolicy,
+    QStyle,
+    QTreeWidget,
+    QTreeWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
 
-
-from ui.image_graphics_view import ImageGraphicsView
 from model.zoom_model import ZoomModel
+from ui.image_graphics_view import ImageGraphicsView
 from ui.zoom_control_widget import ZoomControlWidget
 
 

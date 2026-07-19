@@ -9,8 +9,8 @@ import torch
 from PyQt6.QtWidgets import QApplication, QMainWindow
 from PyQt6.QtWidgets import QFileDialog, QListWidgetItem, QMessageBox, QTreeWidgetItem
 from PyQt6.QtCore import QSettings, QStandardPaths, QSize, QPoint, QPointF, QThread
-from PyQt6.QtGui import QPixmap, QShortcut, QKeySequence, QBitmap, QImage
-from PyQt6.QtCore import Qt, QRect
+from PyQt6.QtGui import QPixmap, QShortcut, QKeySequence
+from PyQt6.QtCore import Qt
 
 from ui.image_editor import ImageEditor
 from ui.ddcolor_panel import DDColorPanel
@@ -142,7 +142,7 @@ class Chromatify(QMainWindow):
         # Initialise services for colourisation
         self.initialise_services()
 
-        logger.info(f"Chromatify started")
+        logger.info("Chromatify started")
 
 
     def _on_open_image(self):

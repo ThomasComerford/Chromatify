@@ -1,13 +1,12 @@
-from PyQt6.QtWidgets import QMainWindow
-from PyQt6.QtGui import QPixmap, QPainter
+import numpy as np
 from PyQt6.QtCore import QRect, Qt
+from PyQt6.QtGui import QPainter, QPixmap
+from PyQt6.QtWidgets import QMainWindow
+
 from model.image_layer import ImageLayer
 from services.context_calculator import ImageContextCalculator
+from services.image_utils import apply_mask_as_alpha, calculate_mask_bounding_box_coords
 from ui.image_graphics_view import ImageGraphicsView
-
-import numpy as np
-
-from services.image_utils import calculate_mask_bounding_box_coords, apply_mask_as_alpha
 
 
 class ColourisationPanel(QMainWindow):

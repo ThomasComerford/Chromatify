@@ -1,18 +1,12 @@
-from PyQt6.QtWidgets import QGraphicsView
-from PyQt6.QtWidgets import QGraphicsScene
-
-from PyQt6.QtGui import QPainter, QPixmap, QImage
-from PyQt6.QtWidgets import QGraphicsPixmapItem
-from PyQt6.QtCore import QPointF, Qt, pyqtSignal
-
-import numpy as np
-
 import logging
 
-from services.image_utils import mask_to_rgba_numpy, MASK_COLOR
+import numpy as np
+from PyQt6.QtCore import QPointF, Qt, pyqtSignal
+from PyQt6.QtGui import QImage, QPainter, QPixmap
+from PyQt6.QtWidgets import QGraphicsPixmapItem, QGraphicsScene, QGraphicsView
 
 from model.zoom_model import ZoomModel
-
+from services.image_utils import MASK_COLOR, mask_to_rgba_numpy
 
 logger = logging.getLogger("Chromatify")
 

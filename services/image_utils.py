@@ -1,12 +1,10 @@
-from PyQt6.QtGui import QPixmap, QColor, QPainter, QImage
-from PyQt6.QtCore import Qt, QPoint
-from PIL import Image
-from PIL.ImageQt import ImageQt
-
-import numpy as np
 from logging import getLogger
 
-
+import numpy as np
+from PIL import Image
+from PIL.ImageQt import ImageQt
+from PyQt6.QtCore import QPoint, Qt
+from PyQt6.QtGui import QColor, QPainter, QPixmap
 
 logger = getLogger("Chromatify")
 

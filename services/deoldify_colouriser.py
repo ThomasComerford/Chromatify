@@ -1,12 +1,12 @@
 import os
 import time
+from logging import getLogger
+
 import requests
+from PyQt6.QtGui import QPixmap
 
 from services.colouriser import Colouriser
 
-from PyQt6.QtGui import QPixmap
-
-from logging import getLogger
 logger = getLogger("Chromatify")
 
 TIMEOUT = 30

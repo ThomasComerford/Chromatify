@@ -1,12 +1,10 @@
-from PyQt6.QtWidgets import QWidget
-from PyQt6.QtWidgets import QVBoxLayout
-from PyQt6.QtWidgets import QSplitter
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QShowEvent
+from PyQt6.QtWidgets import QSplitter, QVBoxLayout, QWidget
 
 from ui.busy_overlay import BusyOverlay
-from ui.image_graphics_view import ImageGraphicsView
 from ui.control_panel import ControlPanel
+from ui.image_graphics_view import ImageGraphicsView
 
 
 class ImageEditor(QWidget):

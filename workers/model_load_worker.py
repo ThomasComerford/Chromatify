@@ -1,9 +1,7 @@
-from PyQt6.QtCore import QObject, pyqtSignal
-import time
+from PyQt6.QtCore import pyqtSignal
 
-from workers.background_worker import BackgroundWorker
 from services.segmentation import Sam2Segmenter, get_model_cfg_for_checkpoint
-
+from workers.background_worker import BackgroundWorker
 
 
 class ModelLoadWorker(BackgroundWorker):

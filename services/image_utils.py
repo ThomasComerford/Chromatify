@@ -52,7 +52,7 @@ def calculate_mask_bounding_box_size(mask: np.ndarray) -> tuple[int, int] | None
         return None
 
     # Get width and height from  x_max - x_min, y_max - y_min
-    return coords[2] - coords[0], coords[3] - coords[1]
+    return coords[2] - coords[0] + 1, coords[3] - coords[1] + 1
 
 
 def pil_to_qpixmap(image: Image.Image) -> QPixmap:

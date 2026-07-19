@@ -1,13 +1,12 @@
 from PyQt6.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout, QPushButton, QComboBox, QLabel, QSlider, QMessageBox
 from PyQt6.QtGui import QPixmap, QCloseEvent
-from PyQt6.QtCore import QSettings, pyqtSignal, QPoint, QSize
-from PyQt6.QtCore import Qt
-
-
+from PyQt6.QtCore import QSettings, pyqtSignal, QPoint, QSize, Qt, QRect
 
 from ui.image_graphics_view import ImageGraphicsView
 from services.deoldify_colouriser import DeOldifyColouriser
 from ui.colourisation_panel import ColourisationPanel
+
+import numpy as np
 
 from logging import getLogger
 logger = getLogger("Chromatify")
@@ -23,21 +22,22 @@ class DeoldifyPanel(ColourisationPanel):
 
     def __init__(
         self, 
+        parent,
         settings: QSettings,
         pixmap: QPixmap,
         deoldify_colouriser: DeOldifyColouriser,
         image_path: str,
         render_factor: int = 35,
-        parent=None,
+        selection: np.ndarray | None = None,
     ):
-        super().__init__(parent)
+        super().__init__(parent, pixmap, selection)
+        self.parent = parent
         self.settings = settings
         self.image_path = image_path
-        self.parent = parent
         self.deoldify_colouriser = deoldify_colouriser
 
         self.last_result_pixmap = None
-        self.original_pixmap = pixmap
+        #self.original_pixmap = pixmap
 
         self.render_factor = render_factor
 
@@ -55,9 +55,6 @@ class DeoldifyPanel(ColourisationPanel):
         layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(8)
 
-        self.image_view = ImageGraphicsView()
-        self.image_view.set_pixmap(self.original_pixmap)
-        self.image_view.fit_image()
         layout.addWidget(self.image_view, stretch=1)
 
 
@@ -70,11 +67,6 @@ class DeoldifyPanel(ColourisationPanel):
         controls_widget = QWidget()
         controls_widget.setFixedWidth(200)
         controls_widget.setLayout(controls_layout)
-
-
-        #self.preview_result_checkbox = QCheckBox("Fit image")
-        #self.preview_result_checkbox.toggled.connect(self.fit_image.emit)
-        #controls.addWidget(self.fit_image_checkbox)
 
 
         controls_layout.addWidget(QLabel("Model"))
@@ -105,11 +97,27 @@ class DeoldifyPanel(ColourisationPanel):
         self.save_button = QPushButton("Save")
         self.cancel_button = QPushButton("Cancel")
 
-
         controls_layout.addWidget(self.colourise_button)
         controls_layout.addWidget(self.preview_button)
         controls_layout.addWidget(self.save_button)
         controls_layout.addWidget(self.cancel_button)
+
+
+        if self.context_calculator is not None and self.context_calculator.can_expand:
+            self.context_slider_label = QLabel(f"Additional context: {self.current_context_percent}%")
+            controls_layout.addWidget(self.context_slider_label)
+
+            # Set up context slider
+            self.context_slider = QSlider(Qt.Orientation.Horizontal)
+            self.context_slider.setMinimum(0)
+            self.context_slider.setMaximum(self.context_calculator.max_context_increase())
+            self.context_slider.setValue(self.current_context_percent)
+            self.context_slider.setTickInterval(5)
+            self.context_slider.setTickPosition(QSlider.TickPosition.TicksBelow)
+            self.context_slider.valueChanged.connect(self._on_context_slider_changed)
+            controls_layout.addWidget(self.context_slider)
+
+
         controls_layout.addStretch()
         layout.addWidget(controls_widget)
 
@@ -128,7 +136,11 @@ class DeoldifyPanel(ColourisationPanel):
 
     def _on_save_new_layer(self) -> None:
         self.deoldify_colouriser.image_count += 1
-        super().save_new_layer(f"DeOldify #{self.deoldify_colouriser.image_count:02d}", self.last_result_pixmap)
+        if self.context_calculator is not None:
+            layer_name = f"DeOldify #{self.deoldify_colouriser.image_count:02d} - Mask"
+        else:
+            layer_name = f"DeOldify #{self.deoldify_colouriser.image_count:02d}"
+        super()._save_new_layer(layer_name)
 
 
     def _on_render_factor_changed(self, value: int) -> None:
@@ -136,9 +148,18 @@ class DeoldifyPanel(ColourisationPanel):
         self.render_factor_label.setText(f"Render Factor: {self.render_factor}")
 
 
+    def _on_context_slider_changed(self, value: int) -> None:
+        if value == self.last_context_percent:
+            return
+        self.last_context_percent = value
+        self.save_button.setEnabled(False)
+        super()._on_context_slider_changed(value)
+        self.context_slider_label.setText(f"Additional context: {self.current_context_percent}%")
+
+
     def _on_colourise_image(self, post_process: bool = True) -> None:
 
-        if self.original_pixmap is None:
+        if self._get_pixmap() is None:
             return
 
         self.colourise_button.setEnabled(False)
@@ -148,7 +169,7 @@ class DeoldifyPanel(ColourisationPanel):
 
         try:
             result = self.deoldify_colouriser.colourise(
-                self.original_pixmap, 
+                self._get_pixmap(), 
                 self.model_dropdown.currentText().lower(), 
                 render_factor=self.render_factor, 
                 post_process=post_process)

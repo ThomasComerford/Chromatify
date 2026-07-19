@@ -10,7 +10,7 @@ from PyQt6.QtWidgets import QApplication, QMainWindow
 from PyQt6.QtWidgets import QFileDialog, QListWidgetItem, QMessageBox, QTreeWidgetItem
 from PyQt6.QtCore import QSettings, QStandardPaths, QSize, QPoint, QPointF, QThread
 from PyQt6.QtGui import QPixmap, QShortcut, QKeySequence, QBitmap, QImage
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QRect
 
 from ui.image_editor import ImageEditor
 from ui.ddcolor_panel import DDColorPanel
@@ -347,7 +347,7 @@ class Chromatify(QMainWindow):
             self.image_editor.control_panel.selections_list.clearSelection()
             self.image_editor.control_panel.selections_list.setCurrentRow(-1)
 
-            # TODO - after create, no layer is active and all layers are visible
+            # Display new mask
             self.image_editor.main_view.set_mask_overlay(new_selection.mask)
 
 
@@ -454,6 +454,9 @@ class Chromatify(QMainWindow):
         self.image_editor.control_panel.create_layer_from_selections_button.setEnabled(False)
         self.image_editor.control_panel.pending_selection_label.setText("")
 
+
+    def _selections_available(self) -> bool:
+        return self.pending_segmentation_result is not None or (self.selections is not None and len(self.selections) > 0)
 
 
     # ------------------------------------------------------------------------------------------------
@@ -616,8 +619,11 @@ class Chromatify(QMainWindow):
             else:
                 control_panel.delete_layer_button.setEnabled(False)
 
-            control_panel.colourise_ddcolor_button.setEnabled(self.current_layer.locked)
-            control_panel.colourise_deoldify_button.setEnabled(self.current_layer.locked)
+            if self.ddcolor_colouriser.available:
+                control_panel.colourise_ddcolor_button.setEnabled(self.current_layer.locked or self._selections_available())
+
+            if self.deoldify_colouriser.available:
+                control_panel.colourise_deoldify_button.setEnabled(self.current_layer.locked or self._selections_available())
 
 
 
@@ -630,15 +636,21 @@ class Chromatify(QMainWindow):
             QMessageBox.warning(self, "No image", "Open an image before colourising.")
             return
 
+
+        if self.pending_segmentation_result is not None:
+            # Apply pending segmentation result first
+            self._apply_pending_segmentation_result()
+
         if self.ddcolor_panel is not None:
             self.ddcolor_panel.close()
 
         self.ddcolor_panel = DDColorPanel(
+            self,
             self.settings,
             self.image_editor.main_view.pixmap_item.pixmap(),
             self.ddcolor_colouriser,
             self.original_image_path,
-            self,
+            self._build_selection_mask(),
         )
         self.ddcolor_panel.destroyed.connect(self._on_ddcolor_panel_closed)
         self.ddcolor_panel.show()
@@ -653,16 +665,21 @@ class Chromatify(QMainWindow):
             QMessageBox.warning(self, "No image", "Open an image before colourising.")
             return
 
+        if self.pending_segmentation_result is not None:
+            # Apply pending segmentation result first
+            self._apply_pending_segmentation_result()
+
         if self.deoldify_panel is not None:
             self.deoldify_panel.close()
 
         self.deoldify_panel = DeoldifyPanel(
+            self,
             self.settings,
             self.image_editor.main_view.pixmap_item.pixmap(),
             self.deoldify_colouriser,
             self.original_image_path,
             self.settings.value("deoldify_render_factor", 35, type=int),
-            self,
+            self._build_selection_mask(),
         )
         self.deoldify_panel.destroyed.connect(self._on_deoldify_panel_closed)
         self.deoldify_panel.show()
@@ -670,6 +687,16 @@ class Chromatify(QMainWindow):
 
     def _on_deoldify_panel_closed(self) -> None:
         self.deoldify_panel = None
+
+
+    def _build_selection_mask(self) -> np.ndarray | None:
+        if self.selections is not None and len(self.selections) > 0:
+            # Combine all selections into a single mask
+            selection_mask = np.zeros((self.current_layer.pixmap.height(), self.current_layer.pixmap.width()), dtype=np.uint8)
+            for selection in self.selections:
+                selection_mask = np.bitwise_or(selection_mask, (selection.mask.astype(np.uint8) * 255))
+            return selection_mask
+        return None
 
 
     def initialise_services(self):

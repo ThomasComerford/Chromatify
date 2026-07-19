@@ -1,18 +1,15 @@
 import os
 
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QComboBox, QPushButton, QLabel, QMessageBox
-from PyQt6.QtCore import QSettings, QSize, QPoint
+from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QComboBox, QPushButton, QLabel, QMessageBox, QSlider
+from PyQt6.QtCore import QSettings, QSize, QPoint, pyqtSignal, Qt
 from PyQt6.QtGui import QPixmap, QCloseEvent
-from PyQt6.QtCore import pyqtSignal
-from PyQt6.QtWidgets import QMessageBox
-from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QApplication
 
-from ui.image_graphics_view import ImageGraphicsView
 from ui.colourisation_panel import ColourisationPanel
 
 from services.ddcolor_colouriser import DDColorColouriser
 
+import numpy as np
 
 from logging import getLogger
 logger = getLogger("Chromatify")
@@ -25,20 +22,22 @@ class DDColorPanel(ColourisationPanel):
 
     def __init__(
         self,
+        parent,
         settings: QSettings,
         pixmap: QPixmap,
         ddcolor_colouriser: DDColorColouriser,
         image_path: str,
-        parent=None,
+        selection: np.ndarray | None = None,
     ):
-        super().__init__(parent)
+        super().__init__(parent, pixmap, selection)
+        self.parent = parent
         self.settings = settings
         self.image_path = image_path
-        self.parent = parent
         self.ddcolor_colouriser = ddcolor_colouriser
 
         self.last_result_pixmap = None
-        self.original_pixmap = pixmap
+        #self.original_pixmap = pixmap
+
 
         self.setWindowTitle("DDColor")
 
@@ -54,9 +53,6 @@ class DDColorPanel(ColourisationPanel):
         layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(8)
 
-        self.image_view = ImageGraphicsView()
-        self.image_view.set_pixmap(self.original_pixmap)
-        self.image_view.fit_image()
         layout.addWidget(self.image_view, stretch=1)
 
         controls = QVBoxLayout()
@@ -77,11 +73,26 @@ class DDColorPanel(ColourisationPanel):
         controls.addWidget(self.colourise_button)
         controls.addWidget(self.save_button)
         controls.addWidget(self.cancel_button)
+
+        if self.context_calculator is not None and self.context_calculator.can_expand:
+            self.context_slider_label = QLabel(f"Additional context: {self.current_context_percent}%")
+            controls.addWidget(self.context_slider_label)
+
+            # Set up context slider
+            self.context_slider = QSlider(Qt.Orientation.Horizontal)
+            self.context_slider.setMinimum(0)
+            self.context_slider.setMaximum(self.context_calculator.max_context_increase())
+            self.context_slider.setValue(self.current_context_percent)
+            self.context_slider.setTickInterval(5)
+            self.context_slider.setTickPosition(QSlider.TickPosition.TicksBelow)
+            self.context_slider.valueChanged.connect(self._on_context_slider_changed)
+            controls.addWidget(self.context_slider)
+
         controls.addStretch()
 
         self.save_button.setEnabled(False)
-        self.colourise_button.clicked.connect(self.colourise_image)
-        self.save_button.clicked.connect(self.save_new_layer)
+        self.colourise_button.clicked.connect(self._on_colourise_image)
+        self.save_button.clicked.connect(self._on_save_new_layer)
         self.cancel_button.clicked.connect(self.close)
 
         layout.addWidget(controls_widget)
@@ -94,14 +105,28 @@ class DDColorPanel(ColourisationPanel):
         super().closeEvent(event)
 
 
-    def save_new_layer(self) -> None:
+    def _on_save_new_layer(self) -> None:
         self.ddcolor_colouriser.image_count += 1
-        super().save_new_layer(f"DDColor #{self.ddcolor_colouriser.image_count:02d}", self.last_result_pixmap)
+        if self.context_calculator is not None:
+            layer_name = f"DDColor #{self.ddcolor_colouriser.image_count:02d} - Mask"
+        else:
+            layer_name = f"DDColor #{self.ddcolor_colouriser.image_count:02d}"
+        super()._save_new_layer(layer_name)
 
 
-    def colourise_image(self) -> None:
 
-        if self.original_pixmap is None:
+    def _on_context_slider_changed(self, value: int) -> None:
+        if value == self.last_context_percent:
+            return
+        self.last_context_percent = value
+        self.save_button.setEnabled(False)
+        super()._on_context_slider_changed(value)
+        self.context_slider_label.setText(f"Additional context: {self.current_context_percent}%")
+
+
+    def _on_colourise_image(self) -> None:
+
+        if self._get_pixmap() is None:
             return
 
         self.colourise_button.setEnabled(False)
@@ -120,7 +145,7 @@ class DDColorPanel(ColourisationPanel):
 
 
         try:
-            result = self.ddcolor_colouriser.colourise(self.original_pixmap, self.model_dropdown.currentText(), scale_image, background)
+            result = self.ddcolor_colouriser.colourise(self._get_pixmap(), self.model_dropdown.currentText(), scale_image, background)
         except Exception as e:
             logger.error(f"Failed to colourise image: {e}")
             QMessageBox.warning(self, "Failed to colourise image", str(e))

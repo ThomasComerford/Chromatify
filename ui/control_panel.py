@@ -1,5 +1,8 @@
-from PyQt6.QtCore import pyqtSignal
+from PyQt6.QtCore import QRectF, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QPainter, QPixmap
 from PyQt6.QtWidgets import (
+    QGraphicsPixmapItem,
+    QGraphicsScene,
     QGraphicsView,
     QGroupBox,
     QHBoxLayout,
@@ -17,7 +20,6 @@ from PyQt6.QtWidgets import (
 )
 
 from model.zoom_model import ZoomModel
-from ui.image_graphics_view import ImageGraphicsView
 from ui.zoom_control_widget import ZoomControlWidget
 
 
@@ -44,9 +46,20 @@ class ControlPanel(QWidget):
         layout.setSpacing(8)
 
         # Add thumbnail view for image
-        self.thumbnail_view = ImageGraphicsView()
+        self.thumbnail_view = QGraphicsView()
         self.thumbnail_view.setDragMode(QGraphicsView.DragMode.NoDrag)
+        self.thumbnail_view.setInteractive(False)
+        self.thumbnail_view.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.thumbnail_view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.thumbnail_view.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.thumbnail_view.setFixedHeight(280)
+
+        self.thumbnail_scene = QGraphicsScene(self.thumbnail_view)
+        self.thumbnail_view.setScene(self.thumbnail_scene)
+        self.thumbnail_pixmap_item: QGraphicsPixmapItem | None = None
+        self.thumbnail_view.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        self.thumbnail_view.setBackgroundBrush(Qt.GlobalColor.black)
+        self._fitting_thumbnail = False
 
         # Set size policy to expand horizontally but not vertically
         self.thumbnail_view.setSizePolicy(
@@ -188,7 +201,33 @@ class ControlPanel(QWidget):
 
         layout.addLayout(button_row)
 
+    def set_thumbnail_pixmap(self, pixmap: QPixmap) -> None:
+        self.thumbnail_scene.clear()
+        self.thumbnail_pixmap_item = self.thumbnail_scene.addPixmap(pixmap)
+        self.thumbnail_scene.setSceneRect(QRectF(pixmap.rect()))
 
+        # Defer the fit to after the layout has settled
+        QTimer.singleShot(0, self.fit_thumbnail)
 
+    def fit_thumbnail(self) -> None:
+        if self.thumbnail_pixmap_item is None or self._fitting_thumbnail:
+            return
 
+        viewport = self.thumbnail_view.viewport()
+        if viewport.width() <= 0 or viewport.height() <= 0:
+            return
+
+        self._fitting_thumbnail = True
+        try:
+            self.thumbnail_view.resetTransform()
+            self.thumbnail_view.fitInView(
+                self.thumbnail_scene.sceneRect(),
+                Qt.AspectRatioMode.KeepAspectRatio,
+            )
+        finally:
+            self._fitting_thumbnail = False
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.fit_thumbnail()
 

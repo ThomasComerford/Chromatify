@@ -204,9 +204,8 @@ class Chromatify(QMainWindow):
         zoom_model.set_image_size(pixmap.width(), pixmap.height())
         zoom_model.set_viewport_size(main_view.viewport().width(), main_view.viewport().height())
 
-        # Update thumbnail view and fit image
-        self.image_editor.control_panel.thumbnail_view.set_pixmap(pixmap)
-        self.image_editor.control_panel.thumbnail_view.fit_image()
+        # Update thumbnail view (fit is deferred inside set_thumbnail_pixmap)
+        self.image_editor.control_panel.set_thumbnail_pixmap(pixmap)
 
         # Enable DDColor colourise button if available
         if self.ddcolor_colouriser.available:
@@ -480,9 +479,8 @@ class Chromatify(QMainWindow):
         self.image_editor.main_view.set_pixmap(self.current_pixmap)
         self.image_editor.main_view.clear_mask_overlay()
 
-        # Update thumbnail view and fit image
-        self.image_editor.control_panel.thumbnail_view.set_pixmap(self.current_pixmap)
-        self.image_editor.control_panel.thumbnail_view.fit_image()
+        # Update thumbnail (fit is deferred inside set_thumbnail_pixmap)
+        self.image_editor.control_panel.set_thumbnail_pixmap(self.current_pixmap)
 
         # If a segmenter exists, reset the image set flag
         if self.segmenter is not None:
@@ -515,8 +513,6 @@ class Chromatify(QMainWindow):
             # Add to image layers list and set current layer
             self.image_layers.insert(self.image_layers.index(self.current_layer) + 1, new_layer)
             self.current_layer = new_layer
-            self.current_pixmap = self.current_layer.pixmap
-            self.image_editor.main_view.set_pixmap(self.current_pixmap)
 
             # Add to layer list in control panel
             new_layer.add_to_tree(self.image_editor.control_panel.layer_tree)
@@ -524,8 +520,9 @@ class Chromatify(QMainWindow):
             # Reset selection list and UI controls
             self._clear_pending_selections()
 
-            # Select new layer
+            # Select new layer, then update main view and thumbnail
             self.image_editor.control_panel.layer_tree.setCurrentItem(new_layer.tree_item)
+            self.display_current_layer()
 
 
     def _on_delete_layer_list_item_requested(self, item: QTreeWidgetItem):

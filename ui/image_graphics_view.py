@@ -44,6 +44,8 @@ class ImageGraphicsView(QGraphicsView):
     def set_pixmap(self, pixmap: QPixmap):
         self._scene.clear()
         self._pixmap_item = self._scene.addPixmap(pixmap)
+        # Have to use BoundingRectShape here to ensure the entire pixmap is visible. Selection will change the zoom behaviour otherwise
+        self._pixmap_item.setShapeMode(QGraphicsPixmapItem.ShapeMode.BoundingRectShape)
         self._scene.setSceneRect(self._pixmap_item.boundingRect())
         self._mask_item = None
         self._mask = None
@@ -72,7 +74,7 @@ class ImageGraphicsView(QGraphicsView):
         if self._pixmap_item is None:
             return
         self.resetTransform()
-        self.fitInView(self._pixmap_item, Qt.AspectRatioMode.KeepAspectRatio)
+        self.fitInView(self._scene.sceneRect(), Qt.AspectRatioMode.KeepAspectRatio)
 
 
     def has_mask(self) -> bool:

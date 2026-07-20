@@ -1,32 +1,30 @@
+import logging
 import os
 import sys
-import logging
 
 import numpy as np
-
 import torch
-
-from PyQt6.QtWidgets import QApplication, QMainWindow
-from PyQt6.QtWidgets import QFileDialog, QListWidgetItem, QMessageBox, QTreeWidgetItem
-from PyQt6.QtCore import QSettings, QStandardPaths, QSize, QPoint, QPointF, QThread
-from PyQt6.QtGui import QPixmap, QShortcut, QKeySequence
-from PyQt6.QtCore import Qt
-
-from ui.image_editor import ImageEditor
-from ui.ddcolor_panel import DDColorPanel
-from ui.deoldify_panel import DeoldifyPanel
+from PyQt6.QtCore import QPoint, QPointF, QSettings, QSize, QStandardPaths, Qt, QThread
+from PyQt6.QtGui import QKeySequence, QPainter, QPixmap, QShortcut
+from PyQt6.QtWidgets import (
+    QApplication,
+    QFileDialog,
+    QListWidgetItem,
+    QMainWindow,
+    QMessageBox,
+    QTreeWidgetItem,
+)
 
 from model.image_layer import ImageLayer
 from model.segmentation import Sam2SegmentationResult, SelectionListEntry
-
-from workers.model_load_worker import ModelLoadWorker
-from workers.segmentation_worker import SegmentationWorker
-
 from services.ddcolor_colouriser import DDColorColouriser
 from services.deoldify_colouriser import DeOldifyColouriser
-
 from services.image_utils import apply_mask_as_alpha
-
+from ui.ddcolor_panel import DDColorPanel
+from ui.deoldify_panel import DeoldifyPanel
+from ui.image_editor import ImageEditor
+from workers.model_load_worker import ModelLoadWorker
+from workers.segmentation_worker import SegmentationWorker
 
 logging.basicConfig(
     level=logging.DEBUG,
@@ -95,6 +93,7 @@ class Chromatify(QMainWindow):
 
         # Connect signals to slots
         self.image_editor.control_panel.open_requested.connect(self._on_open_image)
+        self.image_editor.control_panel.save_requested.connect(self._on_save_image)
         self.image_editor.main_view.image_clicked.connect(self._on_image_clicked)
         self.image_editor.main_view.mask_change_requested.connect(self._on_mask_change_requested)
 
@@ -108,6 +107,8 @@ class Chromatify(QMainWindow):
         self.image_editor.control_panel.delete_layer_list_item_requested.connect(self._on_delete_layer_list_item_requested)
         self.image_editor.control_panel.move_layer_up_requested.connect(self._on_move_layer_up_requested)
         self.image_editor.control_panel.move_layer_down_requested.connect(self._on_move_layer_down_requested)
+        self.image_editor.control_panel.show_preview_pressed.connect(self._on_show_preview_pressed)
+        self.image_editor.control_panel.show_preview_released.connect(self._on_show_preview_released)
 
         self.image_editor.control_panel.colourise_with_ddcolor_requested.connect(self._on_colourise_with_ddcolor)
         self.image_editor.control_panel.colourise_with_deoldify_requested.connect(self._on_colourise_with_deoldify)
@@ -215,9 +216,37 @@ class Chromatify(QMainWindow):
         if self.deoldify_colouriser.available:
             self.image_editor.control_panel.colourise_deoldify_button.setEnabled(True)
 
+        # Enable show preview button and save button
+        self.image_editor.control_panel.show_preview_button.setEnabled(True)
+        self.image_editor.control_panel.save_button.setEnabled(True)
+
         # Save these
         self.original_image_path = path
         self.settings.setValue("last_open_directory", os.path.dirname(path))
+
+
+    def _on_save_image(self):
+        if self.current_pixmap is None or not self.original_image_path:
+            QMessageBox.warning(self, "No image", "Open an image before saving.")
+            return
+
+        # Create file dialog
+        last_directory = self.settings.value("last_save_directory", "")
+        path, _ = QFileDialog.getSaveFileName(
+            self,
+            "Save Image",
+            last_directory,
+            "Images (*.png *.jpg *.jpeg *.bmp *.gif *.tif *.tiff *.webp);;All Files (*)",
+        )
+
+        if not path:
+            return
+
+        final_image = self._generate_final_image()
+        final_image.save(path)
+
+        # Save path
+        self.settings.setValue("last_save_directory", os.path.dirname(path))
 
 
 
@@ -511,7 +540,7 @@ class Chromatify(QMainWindow):
             new_layer.mask = new_layer_mask
 
             # Add to image layers list and set current layer
-            self.image_layers.insert(self.image_layers.index(self.current_layer) + 1, new_layer)
+            self.image_layers.append(new_layer)
             self.current_layer = new_layer
 
             # Add to layer list in control panel
@@ -564,34 +593,67 @@ class Chromatify(QMainWindow):
     def _on_move_layer_up_requested(self, item: QTreeWidgetItem):
         if item is not None:
             current_index = self.image_editor.control_panel.layer_tree.indexOfTopLevelItem(item)
-            # Only move if not the first layer
-            if current_index > 1:
-                #previous_item = self.image_editor.control_panel.layer_tree.topLevelItem(current_index - 1)
-                self.image_editor.control_panel.layer_tree.takeTopLevelItem(current_index)
-                self.image_editor.control_panel.layer_tree.insertTopLevelItem(current_index - 1, item)
 
-                # Rearrange layer list in model
-                self.image_layers.insert(current_index - 1, self.image_layers.pop(current_index))
+            # Can't move first layer, and can't move second layer up
+            if current_index < 2:
+                return
 
-                # Update UI buttons
-                self._update_control_panel_buttons()
+            # Rearrange layer list in model
+            self.image_layers.insert(current_index - 1, self.image_layers.pop(current_index))
+
+            # Rebuild layer tree
+            self._rebuild_layer_tree()
+
+            # Update UI buttons
+            self._update_control_panel_buttons()
 
 
 
     def _on_move_layer_down_requested(self, item: QTreeWidgetItem):
         if item is not None:
             current_index = self.image_editor.control_panel.layer_tree.indexOfTopLevelItem(item)
-            # Only move if not the first layer
-            if current_index < self.image_editor.control_panel.layer_tree.topLevelItemCount() - 1:
-                #next_item = self.image_editor.control_panel.layer_tree.topLevelItem(current_index + 1)
-                self.image_editor.control_panel.layer_tree.takeTopLevelItem(current_index)
-                self.image_editor.control_panel.layer_tree.insertTopLevelItem(current_index + 1, item)
 
-                # Rearrange layer list in model
-                self.image_layers.insert(current_index + 1, self.image_layers.pop(current_index))
+            # If it's the first or last layer, do nothing
+            if current_index == 0 or current_index == self.image_editor.control_panel.layer_tree.topLevelItemCount() - 1:
+                return
 
-                # Update UI buttons
-                self._update_control_panel_buttons()
+            # Rearrange layer list in model
+            self.image_layers.insert(current_index + 1, self.image_layers.pop(current_index))
+
+            # Rebuild layer tree
+            self._rebuild_layer_tree()
+
+            # Update UI buttons
+            self._update_control_panel_buttons()
+
+
+    def _rebuild_layer_tree(self) -> None:
+        tree = self.image_editor.control_panel.layer_tree
+        selected_layer = self.current_layer
+
+        # Prevent events from being fired during rebuild
+        tree.blockSignals(True)
+        try:
+            tree.clear()
+
+            for layer in self.image_layers:
+                layer.add_to_tree(tree)
+
+            if selected_layer is not None and selected_layer.tree_item is not None:
+                tree.setCurrentItem(selected_layer.tree_item)
+        finally:
+            tree.blockSignals(False)
+
+
+    def _on_show_preview_pressed(self) -> None:
+        self.preview_image = self._generate_final_image()
+        self.image_editor.main_view.set_pixmap(self.preview_image)
+        self.image_editor.main_view.clear_mask_overlay()
+
+
+    def _on_show_preview_released(self) -> None:
+        self.image_editor.main_view.set_pixmap(self.current_pixmap)
+        self.preview_image = None
 
 
     def _update_control_panel_buttons(self):
@@ -624,6 +686,24 @@ class Chromatify(QMainWindow):
 
 
 
+    def _generate_final_image(self) -> QPixmap:
+        # Generate a preview image by combining all layers
+        preview_image = QPixmap(self.current_layer.pixmap.width(), self.current_layer.pixmap.height())
+        preview_image.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(preview_image)
+
+        for layer in self.image_layers:
+            if layer.visible:
+                logger.debug(f"Drawing layer {layer.name}")
+                painter.drawPixmap(0, 0, layer.pixmap)
+            else:
+                logger.debug(f"Layer {layer.name} is not visible, skipping")
+       
+        painter.end()
+        return preview_image
+
+
+
     # ------------------------------------------------------------------------------------------------
     # Colourisation
     # ------------------------------------------------------------------------------------------------
@@ -649,11 +729,8 @@ class Chromatify(QMainWindow):
             self.original_image_path,
             self._build_selection_mask(),
         )
-        self.ddcolor_panel.destroyed.connect(self._on_ddcolor_panel_closed)
-        self.ddcolor_panel.show()
 
-
-    def _on_ddcolor_panel_closed(self) -> None:
+        self.ddcolor_panel.exec()
         self.ddcolor_panel = None
 
 
@@ -678,11 +755,8 @@ class Chromatify(QMainWindow):
             self.settings.value("deoldify_render_factor", 35, type=int),
             self._build_selection_mask(),
         )
-        self.deoldify_panel.destroyed.connect(self._on_deoldify_panel_closed)
-        self.deoldify_panel.show()
 
-
-    def _on_deoldify_panel_closed(self) -> None:
+        self.deoldify_panel.exec()
         self.deoldify_panel = None
 
 

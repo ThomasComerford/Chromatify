@@ -26,7 +26,8 @@ from ui.zoom_control_widget import ZoomControlWidget
 class ControlPanel(QWidget):
     open_requested = pyqtSignal()
     save_requested = pyqtSignal()
-    show_preview_requested = pyqtSignal()
+    show_preview_pressed = pyqtSignal()
+    show_preview_released = pyqtSignal()
     move_layer_up_requested = pyqtSignal(QTreeWidgetItem)
     move_layer_down_requested = pyqtSignal(QTreeWidgetItem)
     colourise_with_ddcolor_requested = pyqtSignal()
@@ -151,7 +152,8 @@ class ControlPanel(QWidget):
 
         self.show_preview_button = QPushButton("Show Preview")
         self.show_preview_button.setToolTip("Show preview of the final image")
-        self.show_preview_button.clicked.connect(self.show_preview_requested.emit)
+        self.show_preview_button.pressed.connect(self.show_preview_pressed.emit)
+        self.show_preview_button.released.connect(self.show_preview_released.emit)
         self.show_preview_button.setEnabled(False)
         layer_actions.addWidget(self.show_preview_button)
 
@@ -197,6 +199,7 @@ class ControlPanel(QWidget):
 
         self.save_button = QPushButton("Save")
         self.save_button.clicked.connect(self.save_requested.emit)
+        self.save_button.setEnabled(False)
         button_row.addWidget(self.save_button)
 
         layout.addLayout(button_row)

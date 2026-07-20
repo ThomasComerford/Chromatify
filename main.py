@@ -584,12 +584,12 @@ class Chromatify(QMainWindow):
                     self.image_layers.remove(layer)
                     break
 
+            # Rebuild layer tree
+            self._rebuild_layer_tree()
+
             # Select current layer, then update main view and thumbnail
             self.image_editor.control_panel.layer_tree.setCurrentItem(self.current_layer.tree_item)
             self.display_current_layer()
-
-            # Rebuild layer tree
-            self._rebuild_layer_tree()
 
             # Update UI buttons
             self._update_control_panel_buttons()
@@ -615,7 +615,6 @@ class Chromatify(QMainWindow):
 
             # Update UI buttons
             self._update_control_panel_buttons()
-
 
 
     def _on_move_layer_down_requested(self, item: QTreeWidgetItem):
@@ -663,8 +662,18 @@ class Chromatify(QMainWindow):
     def _update_layer_effect_controls(self):
         if self.current_layer is not None and self.current_layer.tree_item is not None:
             control_panel = self.image_editor.control_panel
-            control_panel.saturation_slider.setValue(self.current_layer.saturation)
-            control_panel.opacity_slider.setValue(self.current_layer.opacity)
+
+            # Should block signals here
+            control_panel.saturation_slider.blockSignals(True)
+            control_panel.opacity_slider.blockSignals(True)
+            try:
+                control_panel.saturation_slider.setValue(self.current_layer.saturation)
+                control_panel.opacity_slider.setValue(self.current_layer.opacity)
+            finally:
+                control_panel.saturation_slider.blockSignals(False)
+                control_panel.opacity_slider.blockSignals(False)
+
+            # Turn these off if the layer is locked
             control_panel.saturation_label.setEnabled(not self.current_layer.locked)
             control_panel.saturation_slider.setEnabled(not self.current_layer.locked)
             control_panel.opacity_label.setEnabled(not self.current_layer.locked)
@@ -675,24 +684,22 @@ class Chromatify(QMainWindow):
         if self.current_layer is not None and self.current_layer.tree_item is not None:
             self.current_layer.saturation = value
             self.current_layer.tree_item.setText(2, f"{value}%")
-            self.image_editor.control_panel.saturation_slider.setValue(value)
 
 
     def _on_layer_opacity_value_changed(self, value: int):
         if self.current_layer is not None and self.current_layer.tree_item is not None:
             self.current_layer.opacity = value
             self.current_layer.tree_item.setText(3, f"{value}%")
-            self.image_editor.control_panel.opacity_slider.setValue(value)
 
 
     def _on_show_preview_pressed(self) -> None:
-        self.preview_image = self._generate_final_image()
-        self.image_editor.main_view.set_pixmap(self.preview_image)
+        self.preview_pixmap = self._generate_final_image()
+        self.image_editor.main_view.set_pixmap(self.preview_pixmap)
         self.image_editor.main_view.clear_mask_overlay()
 
 
     def _on_show_preview_released(self) -> None:
-        self.preview_image = None
+        self.preview_pixmap = None
         self.display_current_layer()
 
 
@@ -733,11 +740,11 @@ class Chromatify(QMainWindow):
         painter = QPainter(preview_image)
 
         for layer in self.image_layers:
-            if layer.visible:
-                logger.debug(f"Drawing layer {layer.name}")
-                painter.drawPixmap(0, 0, layer.pixmap)
-            else:
-                logger.debug(f"Layer {layer.name} is not visible, skipping")
+            if not layer.visible:
+                continue
+
+            painter.setOpacity(layer.opacity / 100.0)
+            painter.drawPixmap(0, 0, layer.render_layer_saturation2())
        
         painter.end()
         return preview_image

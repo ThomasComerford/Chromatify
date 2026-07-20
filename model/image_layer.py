@@ -1,13 +1,12 @@
 from __future__ import annotations
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageEnhance, ImageQt
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QColor, QPixmap
+from PyQt6.QtGui import QColor, QPixmap, QImage
 from PyQt6.QtWidgets import (
     QCheckBox,
     QHBoxLayout,
-    QSpinBox,
     QTreeWidget,
     QTreeWidgetItem,
     QWidget,
@@ -28,7 +27,7 @@ class ImageLayer:
         self.locked = False
         self.tree_item: QTreeWidgetItem | None = None
         self.visibility_checkbox: QCheckBox | None = None
-        self.opacity_spinbox: QSpinBox | None = None
+
 
     def add_to_tree(self, tree: QTreeWidget) -> QTreeWidgetItem:
         item = QTreeWidgetItem(["", self.name, f"{self.saturation}%", f"{self.opacity}%"])
@@ -62,6 +61,26 @@ class ImageLayer:
 
     def _on_visibility_toggled(self, checked: bool) -> None:
         self.visible = checked
-    
-    def _on_opacity_changed(self, value: int) -> None:
-        self.opacity = value
+
+
+    def render_layer_saturation(self) -> QPixmap:
+        if self.saturation == 100:
+            return self.pixmap
+
+        # Convert the pixmap to a PIL image
+        pil = Image.fromqpixmap(self.pixmap).convert("RGBA")
+
+        # Split into RGBA channels
+        r, g, b, a = pil.split()
+
+        # Merge into RGB
+        rgb = Image.merge("RGB", (r, g, b))
+
+        # Do saturation adjustment
+        rgb = ImageEnhance.Color(rgb).enhance(self.saturation / 100.0)
+
+        # Merge back into RGBA and return as QPixmap
+        r, g, b = rgb.split()
+        out = Image.merge("RGBA", (r, g, b, a))
+        return QPixmap.fromImage(ImageQt.ImageQt(out))
+

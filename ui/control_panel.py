@@ -22,6 +22,7 @@ from PyQt6.QtWidgets import (
 
 from model.zoom_model import ZoomModel
 from ui.zoom_control_widget import ZoomControlWidget
+from ui.resettable_slider import ResettableSlider
 
 
 class ControlPanel(QWidget):
@@ -207,10 +208,12 @@ class ControlPanel(QWidget):
         self.saturation_label.setToolTip("Saturation")
         self.saturation_label.setEnabled(False)
 
-        self.saturation_slider = QSlider(Qt.Orientation.Horizontal)
-        self.saturation_slider.setRange(0, 100)
+        self.saturation_slider = ResettableSlider(default_value=100, orientation=Qt.Orientation.Horizontal)
+        self.saturation_slider.setRange(0, 200)
         self.saturation_slider.setValue(100)
+        self.saturation_slider.setToolTip("Saturation")
         self.saturation_slider.setTickPosition(QSlider.TickPosition.TicksBelow)
+        self.saturation_slider.setTickInterval(25)
         self.saturation_slider.setEnabled(False)
         self.saturation_slider.valueChanged.connect(self.saturation_value_changed.emit)
 
@@ -222,6 +225,7 @@ class ControlPanel(QWidget):
         self.opacity_slider.setRange(0, 100)
         self.opacity_slider.setValue(100)
         self.opacity_slider.setTickPosition(QSlider.TickPosition.TicksBelow)
+        self.opacity_slider.setToolTip("Opacity")
         self.opacity_slider.setEnabled(False)
         self.opacity_slider.valueChanged.connect(self.opacity_value_changed.emit)
 

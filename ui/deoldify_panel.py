@@ -45,8 +45,6 @@ class DeoldifyPanel(ColourisationPanel):
         self.deoldify_colouriser = deoldify_colouriser
 
         self.last_result_pixmap = None
-        #self.original_pixmap = pixmap
-
         self.render_factor = render_factor
 
         self.setWindowTitle("DeOldify")
@@ -56,26 +54,18 @@ class DeoldifyPanel(ColourisationPanel):
         self.resize(window_size)
         self.move(position)
 
-        main_widget = QWidget()
-        self.setCentralWidget(main_widget)
-
-        layout = QHBoxLayout(main_widget)
+        layout = QHBoxLayout(self)
         layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(8)
-
         layout.addWidget(self.image_view, stretch=1)
-
-
 
         controls_layout = QVBoxLayout()
         controls_layout.setSpacing(8)
-
 
         # Need a widget here to control the width
         controls_widget = QWidget()
         controls_widget.setFixedWidth(200)
         controls_widget.setLayout(controls_layout)
-
 
         controls_layout.addWidget(QLabel("Model"))
         self.model_dropdown = QComboBox()
@@ -85,7 +75,6 @@ class DeoldifyPanel(ColourisationPanel):
 
         self.render_factor_label = QLabel(f"Render Factor: {self.render_factor}")
         controls_layout.addWidget(self.render_factor_label)
-
 
         # Set up render factor slider
         self.render_factor_slider = QSlider(Qt.Orientation.Horizontal)
@@ -125,10 +114,8 @@ class DeoldifyPanel(ColourisationPanel):
             self.context_slider.valueChanged.connect(self._on_context_slider_changed)
             controls_layout.addWidget(self.context_slider)
 
-
         controls_layout.addStretch()
         layout.addWidget(controls_widget)
-
 
         self.save_button.setEnabled(False)
         self.save_button.clicked.connect(self._on_save_new_layer)

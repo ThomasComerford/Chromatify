@@ -1,7 +1,7 @@
 import numpy as np
 from PyQt6.QtCore import QRect, Qt
 from PyQt6.QtGui import QPainter, QPixmap
-from PyQt6.QtWidgets import QMainWindow
+from PyQt6.QtWidgets import QDialog
 
 from model.image_layer import ImageLayer
 from services.context_calculator import ImageContextCalculator
@@ -9,7 +9,7 @@ from services.image_utils import apply_mask_as_alpha, calculate_mask_bounding_bo
 from ui.image_graphics_view import ImageGraphicsView
 
 
-class ColourisationPanel(QMainWindow):
+class ColourisationPanel(QDialog):
 
     def __init__(self, parent, pixmap: QPixmap, selection: np.ndarray | None = None):
         super().__init__(parent)

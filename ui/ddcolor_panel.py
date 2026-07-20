@@ -40,10 +40,7 @@ class DDColorPanel(ColourisationPanel):
         self.settings = settings
         self.image_path = image_path
         self.ddcolor_colouriser = ddcolor_colouriser
-
         self.last_result_pixmap = None
-        #self.original_pixmap = pixmap
-
 
         self.setWindowTitle("DDColor")
 
@@ -52,13 +49,9 @@ class DDColorPanel(ColourisationPanel):
         self.resize(window_size)
         self.move(position)
 
-        main_widget = QWidget()
-        self.setCentralWidget(main_widget)
-
-        layout = QHBoxLayout(main_widget)
+        layout = QHBoxLayout(self)
         layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(8)
-
         layout.addWidget(self.image_view, stretch=1)
 
         controls = QVBoxLayout()
@@ -104,7 +97,6 @@ class DDColorPanel(ColourisationPanel):
         layout.addWidget(controls_widget)
 
 
-
     def closeEvent(self, event: QCloseEvent) -> None:
         self.settings.setValue("ddcolor_size", self.size())
         self.settings.setValue("ddcolor_position", self.pos())
@@ -118,7 +110,6 @@ class DDColorPanel(ColourisationPanel):
         else:
             layer_name = f"DDColor #{self.ddcolor_colouriser.image_count:02d}"
         super()._save_new_layer(layer_name)
-
 
 
     def _on_context_slider_changed(self, value: int) -> None:

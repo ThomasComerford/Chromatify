@@ -22,6 +22,7 @@ class ImageLayer:
         self.image_rgb = np.array(Image.fromqpixmap(pixmap).convert("RGB"))
         self.visible = True
         self.opacity = 100
+        self.saturation = 100
         self.child_layer_count = 0
         self.mask = None
         self.locked = False
@@ -30,7 +31,7 @@ class ImageLayer:
         self.opacity_spinbox: QSpinBox | None = None
 
     def add_to_tree(self, tree: QTreeWidget) -> QTreeWidgetItem:
-        item = QTreeWidgetItem(["", self.name, ""])
+        item = QTreeWidgetItem(["", self.name, f"{self.saturation}%", f"{self.opacity}%"])
 
         visibility = QCheckBox()
         visibility.setChecked(self.visible)
@@ -42,26 +43,20 @@ class ImageLayer:
         visibility_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
         visibility_layout.addWidget(visibility)
 
-        opacity = QSpinBox()
-        opacity.setRange(0, 100)
-        opacity.setValue(self.opacity)
-        opacity.setSingleStep(1)
-        opacity.setSuffix("%")
-        opacity.valueChanged.connect(self._on_opacity_changed)
-
         if self.locked:
             item.setForeground(1, QColor("gray"))
+            item.setForeground(2, QColor("gray"))
+            item.setForeground(3, QColor("gray"))
             visibility.setEnabled(False)
-            opacity.setEnabled(False)
+
+        item.setTextAlignment(2, Qt.AlignmentFlag.AlignCenter)
+        item.setTextAlignment(3, Qt.AlignmentFlag.AlignCenter)
 
         tree.addTopLevelItem(item)
         tree.setItemWidget(item, 0, visibility_cell)
-        tree.setItemWidget(item, 2, opacity)
 
         self.tree_item = item
         self.visibility_checkbox = visibility
-        self.opacity_spinbox = opacity
-
         return item
 
 

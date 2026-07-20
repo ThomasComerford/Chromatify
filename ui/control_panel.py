@@ -1,5 +1,5 @@
 from PyQt6.QtCore import QRectF, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QPainter, QPixmap
+from PyQt6.QtGui import QIcon, QPainter, QPixmap
 from PyQt6.QtWidgets import (
     QGraphicsPixmapItem,
     QGraphicsScene,
@@ -12,6 +12,7 @@ from PyQt6.QtWidgets import (
     QListWidgetItem,
     QPushButton,
     QSizePolicy,
+    QSlider,
     QStyle,
     QTreeWidget,
     QTreeWidgetItem,
@@ -37,6 +38,8 @@ class ControlPanel(QWidget):
     selection_list_item_clicked = pyqtSignal(QListWidgetItem)
     delete_selection_list_item_requested = pyqtSignal(QListWidgetItem)
     create_layer_from_selections_requested = pyqtSignal()
+    saturation_value_changed = pyqtSignal(int)
+    opacity_value_changed = pyqtSignal(int)
 
 
     def __init__(self, parent=None):
@@ -45,6 +48,9 @@ class ControlPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 0, 8, 4)
         layout.setSpacing(8)
+
+        self.opacity_icon = QIcon("assets/icons/opacity.png")
+        self.saturation_icon = QIcon("assets/icons/saturation.png")
 
         # Add thumbnail view for image
         self.thumbnail_view = QGraphicsView()
@@ -134,21 +140,29 @@ class ControlPanel(QWidget):
 
         # Add tree control for layers
         self.layer_tree = QTreeWidget()
-        self.layer_tree.setHeaderLabels(["👁️", "Name", "Opacity"])
+        self.layer_tree.setColumnCount(4)
+        self.layer_tree.setHeaderLabels(["👁️", "Name", "", ""])
         self.layer_tree.setRootIsDecorated(False)
         self.layer_tree.setAlternatingRowColors(True)
         self.layer_tree.itemClicked.connect(self.layer_list_item_clicked.emit)
 
+        header_item = self.layer_tree.headerItem()
+        header_item.setIcon(2, self.saturation_icon)
+        header_item.setIcon(3, self.opacity_icon)
+
         header = self.layer_tree.header()
+        header.setStretchLastSection(False)
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         header.setSectionResizeMode(2, QHeaderView.ResizeMode.Fixed)
-        self.layer_tree.setColumnWidth(0, 32)
-        self.layer_tree.setColumnWidth(2, 40)
+        header.setSectionResizeMode(3, QHeaderView.ResizeMode.Fixed)
+        self.layer_tree.setColumnWidth(0, 28)
+        self.layer_tree.setColumnWidth(2, 45)
+        self.layer_tree.setColumnWidth(3, 45)
 
         # Add action buttons for layers
         layer_actions = QHBoxLayout()
-        layer_actions.setSpacing(8)
+        layer_actions.setSpacing(4)
 
         self.show_preview_button = QPushButton("Show Preview")
         self.show_preview_button.setToolTip("Show preview of the final image")
@@ -187,6 +201,37 @@ class ControlPanel(QWidget):
 
         layers_group.layout().addLayout(layer_actions)
         layers_group.layout().addWidget(self.layer_tree)
+
+        # Saturation and opacity sliders
+        self.saturation_label = self._icon_to_label(QIcon("assets/icons/saturation.png"))
+        self.saturation_label.setToolTip("Saturation")
+        self.saturation_label.setEnabled(False)
+
+        self.saturation_slider = QSlider(Qt.Orientation.Horizontal)
+        self.saturation_slider.setRange(0, 100)
+        self.saturation_slider.setValue(100)
+        self.saturation_slider.setTickPosition(QSlider.TickPosition.TicksBelow)
+        self.saturation_slider.setEnabled(False)
+        self.saturation_slider.valueChanged.connect(self.saturation_value_changed.emit)
+
+        self.opacity_label = self._icon_to_label(QIcon("assets/icons/opacity.png"))
+        self.opacity_label.setToolTip("Opacity")
+        self.opacity_label.setEnabled(False)
+
+        self.opacity_slider = QSlider(Qt.Orientation.Horizontal)
+        self.opacity_slider.setRange(0, 100)
+        self.opacity_slider.setValue(100)
+        self.opacity_slider.setTickPosition(QSlider.TickPosition.TicksBelow)
+        self.opacity_slider.setEnabled(False)
+        self.opacity_slider.valueChanged.connect(self.opacity_value_changed.emit)
+
+        layer_effect_controls = QHBoxLayout()
+        layer_effect_controls.addWidget(self.saturation_label)
+        layer_effect_controls.addWidget(self.saturation_slider)
+        layer_effect_controls.addWidget(self.opacity_label)
+        layer_effect_controls.addWidget(self.opacity_slider)
+        layers_group.layout().addLayout(layer_effect_controls)
+
         layout.addWidget(layers_group)
 
         # Bottom row of buttons
@@ -229,6 +274,15 @@ class ControlPanel(QWidget):
             )
         finally:
             self._fitting_thumbnail = False
+
+
+    def _icon_to_label(self, icon: QIcon, size: int = 16) -> QLabel:
+        # Build QLabel from an icon
+        label = QLabel()
+        label.setPixmap(icon.pixmap(size, size))
+        label.setFixedSize(size, size)
+        label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        return label
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

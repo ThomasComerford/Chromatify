@@ -5,7 +5,7 @@ import sys
 import numpy as np
 import torch
 from PyQt6.QtCore import QPoint, QPointF, QSettings, QSize, QStandardPaths, Qt, QThread
-from PyQt6.QtGui import QKeySequence, QPainter, QPixmap, QShortcut
+from PyQt6.QtGui import QIcon, QKeySequence, QPainter, QPixmap, QShortcut
 from PyQt6.QtWidgets import (
     QApplication,
     QFileDialog,
@@ -81,6 +81,8 @@ class Chromatify(QMainWindow):
 
         self.original_image_path = None
         self.current_pixmap = None
+        self.preview_pixmap = None
+
 
         # Model for image layers
         self.image_layers = []
@@ -109,6 +111,8 @@ class Chromatify(QMainWindow):
         self.image_editor.control_panel.move_layer_down_requested.connect(self._on_move_layer_down_requested)
         self.image_editor.control_panel.show_preview_pressed.connect(self._on_show_preview_pressed)
         self.image_editor.control_panel.show_preview_released.connect(self._on_show_preview_released)
+        self.image_editor.control_panel.saturation_value_changed.connect(self._on_layer_saturation_value_changed)
+        self.image_editor.control_panel.opacity_value_changed.connect(self._on_layer_opacity_value_changed)
 
         self.image_editor.control_panel.colourise_with_ddcolor_requested.connect(self._on_colourise_with_ddcolor)
         self.image_editor.control_panel.colourise_with_deoldify_requested.connect(self._on_colourise_with_deoldify)
@@ -171,9 +175,8 @@ class Chromatify(QMainWindow):
         self.image_layers = [new_layer]
         self.current_layer = new_layer
 
-        # Initialize layer list in control panel
-        self.image_editor.control_panel.layer_tree.clear()
-        new_layer.add_to_tree(self.image_editor.control_panel.layer_tree)
+        # Initialize layer list by calling _rebuild_layer_tree
+        self._rebuild_layer_tree()
 
         # Reset segmenter so the next click re-embeds the new image
         if self.segmenter is not None:
@@ -499,6 +502,7 @@ class Chromatify(QMainWindow):
                     self.current_layer = layer
                     break
 
+            self._update_layer_effect_controls()
             self.display_current_layer()
 
 
@@ -544,7 +548,10 @@ class Chromatify(QMainWindow):
             self.current_layer = new_layer
 
             # Add to layer list in control panel
-            new_layer.add_to_tree(self.image_editor.control_panel.layer_tree)
+            #new_layer.add_to_tree(self.image_editor.control_panel.layer_tree)
+            # Rebuild layer tree
+            self._rebuild_layer_tree()
+
 
             # Reset selection list and UI controls
             self._clear_pending_selections()
@@ -575,14 +582,16 @@ class Chromatify(QMainWindow):
 
                     # Remove from image layers list
                     self.image_layers.remove(layer)
-
-                    # Set current pixmap and fit image, and clear any masks
-                    self.current_pixmap = self.current_layer.pixmap
-                    self.image_editor.main_view.set_pixmap(self.current_pixmap)
-                    self.image_editor.main_view.clear_mask_overlay()
                     break
 
-            self.image_editor.control_panel.layer_tree.takeTopLevelItem(self.image_editor.control_panel.layer_tree.indexOfTopLevelItem(item))
+            # Select current layer, then update main view and thumbnail
+            self.image_editor.control_panel.layer_tree.setCurrentItem(self.current_layer.tree_item)
+            self.display_current_layer()
+
+            # Rebuild layer tree
+            self._rebuild_layer_tree()
+
+            # Update UI buttons
             self._update_control_panel_buttons()
 
 
@@ -636,13 +645,44 @@ class Chromatify(QMainWindow):
         try:
             tree.clear()
 
+            # Add all layers to the tree
             for layer in self.image_layers:
                 layer.add_to_tree(tree)
 
+            # Select the current layer
             if selected_layer is not None and selected_layer.tree_item is not None:
                 tree.setCurrentItem(selected_layer.tree_item)
+
+            # Resize the saturation and opacity columns
+            tree.resizeColumnToContents(2)
+            tree.resizeColumnToContents(3)
         finally:
             tree.blockSignals(False)
+
+
+    def _update_layer_effect_controls(self):
+        if self.current_layer is not None and self.current_layer.tree_item is not None:
+            control_panel = self.image_editor.control_panel
+            control_panel.saturation_slider.setValue(self.current_layer.saturation)
+            control_panel.opacity_slider.setValue(self.current_layer.opacity)
+            control_panel.saturation_label.setEnabled(not self.current_layer.locked)
+            control_panel.saturation_slider.setEnabled(not self.current_layer.locked)
+            control_panel.opacity_label.setEnabled(not self.current_layer.locked)
+            control_panel.opacity_slider.setEnabled(not self.current_layer.locked)
+
+
+    def _on_layer_saturation_value_changed(self, value: int):
+        if self.current_layer is not None and self.current_layer.tree_item is not None:
+            self.current_layer.saturation = value
+            self.current_layer.tree_item.setText(2, f"{value}%")
+            self.image_editor.control_panel.saturation_slider.setValue(value)
+
+
+    def _on_layer_opacity_value_changed(self, value: int):
+        if self.current_layer is not None and self.current_layer.tree_item is not None:
+            self.current_layer.opacity = value
+            self.current_layer.tree_item.setText(3, f"{value}%")
+            self.image_editor.control_panel.opacity_slider.setValue(value)
 
 
     def _on_show_preview_pressed(self) -> None:
@@ -652,8 +692,8 @@ class Chromatify(QMainWindow):
 
 
     def _on_show_preview_released(self) -> None:
-        self.image_editor.main_view.set_pixmap(self.current_pixmap)
         self.preview_image = None
+        self.display_current_layer()
 
 
     def _update_control_panel_buttons(self):
@@ -666,7 +706,7 @@ class Chromatify(QMainWindow):
                 control_panel.layer_up_button.setEnabled(not self.current_layer.locked)
             else:
                 control_panel.layer_up_button.setEnabled(False)
-                
+
             # Enable move layer down button if the current layer is not the last layer and is not locked
             if top_level_index < control_panel.layer_tree.topLevelItemCount() - 1:
                 control_panel.layer_down_button.setEnabled(not self.current_layer.locked)
@@ -688,7 +728,7 @@ class Chromatify(QMainWindow):
 
     def _generate_final_image(self) -> QPixmap:
         # Generate a preview image by combining all layers
-        preview_image = QPixmap(self.current_layer.pixmap.width(), self.current_layer.pixmap.height())
+        preview_image = QPixmap(self.image_layers[0].pixmap.width(), self.image_layers[0].pixmap.height())
         preview_image.fill(Qt.GlobalColor.transparent)
         painter = QPainter(preview_image)
 
@@ -825,6 +865,7 @@ if __name__ == "__main__":
     QApplication.setApplicationName("Chromatify")
 
     app = QApplication(sys.argv)
+    app.setWindowIcon(QIcon("assets/icons/chromatify.png"))
 
     # Create and show main window
     window = Chromatify()

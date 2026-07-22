@@ -1,7 +1,7 @@
 from logging import getLogger
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 from PIL.ImageQt import ImageQt
 from PyQt6.QtCore import QPoint, Qt, QPointF
 from PyQt6.QtGui import QColor, QPainter, QPixmap
@@ -193,13 +193,44 @@ def render_overlaid_masks_as_rgba(
 
     for mask, colour in layers:
         logger.debug(f"Rendering mask: {mask.shape}, {colour}")
+
         if mask is None or mask.shape[:2] != (height, width):
             continue
-        rgba[mask.astype(bool)] = colour
+
+        # Normalise - non feathered mask is 0-1, feathered mask is 0-255
+        if mask.dtype == np.bool_ or mask.max() <= 1:
+            alpha_factor = mask.astype(np.float32, copy=False)
+        else:
+            alpha_factor = mask.astype(np.float32, copy=False) / 255.0
+
+        r, g, b, alpha = colour
+
+        # Apply the scaling factor to the alpha channel
+        feathered_alpha = (alpha * alpha_factor).astype(np.uint8)
+    
+        # Figure out where the colour should go
+        more_opaque = feathered_alpha >= rgba[..., 3]
+        rgba[more_opaque, 0] = r
+        rgba[more_opaque, 1] = g
+        rgba[more_opaque, 2] = b
+        rgba[more_opaque, 3] = feathered_alpha[more_opaque]
 
     return rgba
 
 
 def np_array_from_qpointf_list(qpointf_list: list[QPointF]) -> np.ndarray:
     return np.array([[point.x(), point.y()] for point in qpointf_list])
+
+
+def feather_mask(mask: np.ndarray, radius: int) -> np.ndarray:
+    original_mask = (mask.astype(np.uint8) * 255)
+    if radius == 0:
+        return original_mask
+
+    # Convert the mask to a grayscale image
+    grayscale_image = Image.fromarray(original_mask, mode="L")
+    # Apply GaussianBlur
+    blurred = grayscale_image.filter(ImageFilter.GaussianBlur(radius))
+    # Convert and return
+    return np.array(blurred, dtype=np.uint8)
 

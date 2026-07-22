@@ -20,7 +20,7 @@ from model.segmentation import Sam2SegmentationResult, SelectionListEntry
 from services.colour_pool import ColourPool
 from services.ddcolor_colouriser import DDColorColouriser
 from services.deoldify_colouriser import DeOldifyColouriser
-from services.image_utils import apply_mask_as_alpha
+from services.image_utils import apply_mask_as_alpha, feather_mask
 from services.image_utils import EXISTING_SELECTION_MASK_ALPHA, ACTIVE_SELECTION_MASK_ALPHA, PENDING_SELECTION_MASK_COLOR
 from ui.ddcolor_panel import DDColorPanel
 from ui.deoldify_panel import DeoldifyPanel
@@ -108,6 +108,8 @@ class Chromatify(QMainWindow):
         self.image_editor.control_panel.selection_list_item_clicked.connect(self._on_selection_list_item_clicked)
         self.image_editor.control_panel.create_layer_from_selections_requested.connect(self._on_create_layer_from_selections_requested)
         self.image_editor.control_panel.delete_selection_list_item_requested.connect(self._on_delete_selection_list_item_requested)
+        self.image_editor.control_panel.feather_value_changed.connect(self._on_feather_value_changed)
+        self.image_editor.control_panel.global_checkbox_toggled.connect(self._on_global_checkbox_toggled)
 
         # Layers
         self.image_editor.control_panel.layer_list_item_clicked.connect(self._on_layer_list_item_clicked)
@@ -198,6 +200,7 @@ class Chromatify(QMainWindow):
 
         # Clear contents of selections list
         self._clear_current_selections()
+        self.image_editor.control_panel.configure_feather_slider(max(pixmap.width(), pixmap.height()))
 
 
         # Enable the zoom widget
@@ -291,9 +294,8 @@ class Chromatify(QMainWindow):
                 else:
                     # We are starting a new selection - reset the list first
                     self.active_selection = None
-                    self.image_editor.control_panel.selections_list.clearSelection()
-                    self.image_editor.control_panel.selections_list.setCurrentRow(-1)
-                    self.image_editor.control_panel.delete_selection_button.setEnabled(False)
+                    self._update_selections_ui_none_selected()
+
                     # Then kick off the worker
                     self._create_and_start_segmentation_worker([click_position], [1], None)
         # else if shift is held
@@ -448,17 +450,13 @@ class Chromatify(QMainWindow):
 
         # Nothing is currently selected - clear selection in control panel
         self.active_selection = None
-        self.image_editor.control_panel.selections_list.clearSelection()
-        self.image_editor.control_panel.selections_list.setCurrentRow(-1)
-        self.image_editor.control_panel.delete_selection_button.setEnabled(False)
-
+        self._update_selections_ui_none_selected()
 
         self._clear_pending_segmentation_result()
 
         # Only enable this button for colourised layers
         if self.current_layer is not None and not self.current_layer.locked:
             self.image_editor.control_panel.create_layer_from_selections_button.setEnabled(True)
-
 
         # Refresh mask overlays
         self._refresh_mask_overlays()
@@ -534,7 +532,8 @@ class Chromatify(QMainWindow):
             alpha = ACTIVE_SELECTION_MASK_ALPHA if selection == self.active_selection else EXISTING_SELECTION_MASK_ALPHA
             r, g, b = selection.overlay_colour
             logger.debug(f"Mask for selection: {selection.generate_name()} - {r}, {g}, {b}, {alpha}")
-            mask_layers.append((selection.mask, (r, g, b, alpha)))
+            feathered = feather_mask(selection.mask, selection.feather_radius)
+            mask_layers.append((feathered, (r, g, b, alpha)))
 
         # Render pending selections on top
         if self.pending_segmentation_result is not None:
@@ -560,7 +559,7 @@ class Chromatify(QMainWindow):
             self._apply_pending_segmentation_result()
 
         self.active_selection = item.data(Qt.ItemDataRole.UserRole)
-        self.image_editor.control_panel.delete_selection_button.setEnabled(True)
+        self._update_selections_ui_item_selected(self.current_layer is not None and not self.current_layer.locked)
         self._refresh_mask_overlays()
 
 
@@ -575,7 +574,8 @@ class Chromatify(QMainWindow):
         if self.active_selection == item.data(Qt.ItemDataRole.UserRole):
             self.active_selection = None
             self.image_editor.main_view.clear_mask_overlays()
-            self.image_editor.control_panel.delete_selection_button.setEnabled(False)
+            self._update_selections_ui_none_selected()
+
             if len(self.selections) == 0:
                 self.image_editor.control_panel.create_layer_from_selections_button.setEnabled(False)
 
@@ -596,17 +596,76 @@ class Chromatify(QMainWindow):
 
         # Clear out selection list in control panel
         self.image_editor.control_panel.selections_list.clear()
-        self.image_editor.control_panel.selections_list.clearSelection()
-        self.image_editor.control_panel.selections_list.setCurrentRow(-1)
 
         # Disable buttons in control panel
-        self.image_editor.control_panel.delete_selection_button.setEnabled(False)
-        self.image_editor.control_panel.create_layer_from_selections_button.setEnabled(False)
-        self.image_editor.control_panel.pending_selection_label.setText("")
+        self._update_selections_ui_none_selected()
 
 
     def _selections_available(self) -> bool:
         return self.pending_segmentation_result is not None or (self.selections is not None and len(self.selections) > 0)
+
+
+    def _update_selections_ui_none_selected(self) -> None:
+        # Clear selection list
+        self.image_editor.control_panel.selections_list.clearSelection()
+        self.image_editor.control_panel.selections_list.setCurrentRow(-1)
+
+        # Clear pending selection label
+        self.image_editor.control_panel.pending_selection_label.setText("")
+
+        # Disable controls
+        self.image_editor.control_panel.delete_selection_button.setEnabled(False)
+        self.image_editor.control_panel.create_layer_from_selections_button.setEnabled(False)
+        self.image_editor.control_panel.feather_label.setEnabled(False)
+        self.image_editor.control_panel.feather_slider.setEnabled(False)
+        self.image_editor.control_panel.feather_slider.setValue(0)
+        self.image_editor.control_panel.global_label.setEnabled(False)
+        self.image_editor.control_panel.global_checkbox.setChecked(False)
+
+
+    def _update_selections_ui_item_selected(self, allow_layer_creation: bool) -> None:
+        cp = self.image_editor.control_panel
+        cp.delete_selection_button.setEnabled(True)
+        cp.create_layer_from_selections_button.setEnabled(allow_layer_creation)
+        cp.feather_label.setEnabled(True)
+        cp.feather_slider.setEnabled(True)
+        cp.global_label.setEnabled(True)
+        cp.global_checkbox.setEnabled(True)
+
+        cp.feather_slider.blockSignals(True)
+        try:
+            cp.feather_slider.setValue(self.active_selection.feather_radius)
+        except Exception:
+            pass
+        cp.feather_slider.blockSignals(False)
+
+
+    def _on_feather_value_changed(self, value: int):
+        if self.active_selection is None:
+            return
+
+        if self.image_editor.control_panel.global_checkbox.isChecked():
+            for selection in self.selections:
+                selection.feather_radius = value
+                selection.refresh_name()
+        else:
+            self.active_selection.feather_radius = value
+            self.active_selection.refresh_name()
+
+        # Need to refresh mask overlays
+        self._refresh_mask_overlays()
+
+
+    def _on_global_checkbox_toggled(self, value: bool):
+        if value and self.selections is not None:
+            # Global got enabled - need to update
+            for selection in self.selections:
+                selection.feather_radius = self.image_editor.control_panel.feather_slider.value()
+                selection.refresh_name()
+
+            # Need to refresh mask overlays
+            self._refresh_mask_overlays()
+
 
 
     # ------------------------------------------------------------------------------------------------
@@ -622,6 +681,7 @@ class Chromatify(QMainWindow):
                     break
 
             self._update_layer_effect_controls()
+            self._clear_current_selections()
             self.display_current_layer()
 
 
@@ -652,7 +712,8 @@ class Chromatify(QMainWindow):
 
             # Combine all selections into a single mask
             for selection in self.selections:
-                new_layer_mask = np.bitwise_or(new_layer_mask, (selection.mask.astype(np.uint8) * 255))
+                feathered = feather_mask(selection.mask, selection.feather_radius)
+                new_layer_mask = np.maximum(new_layer_mask, feathered)
 
             # Apply mask as alpha channel
             new_layer_pixmap = apply_mask_as_alpha(self.current_layer.pixmap, new_layer_mask)
@@ -666,11 +727,8 @@ class Chromatify(QMainWindow):
             self.image_layers.append(new_layer)
             self.current_layer = new_layer
 
-            # Add to layer list in control panel
-            #new_layer.add_to_tree(self.image_editor.control_panel.layer_tree)
             # Rebuild layer tree
             self._rebuild_layer_tree()
-
 
             # Reset selection list and UI controls
             self._clear_current_selections()
@@ -930,7 +988,8 @@ class Chromatify(QMainWindow):
             # Combine all selections into a single mask
             selection_mask = np.zeros((self.current_layer.pixmap.height(), self.current_layer.pixmap.width()), dtype=np.uint8)
             for selection in self.selections:
-                selection_mask = np.bitwise_or(selection_mask, (selection.mask.astype(np.uint8) * 255))
+                feathered = feather_mask(selection.mask, selection.feather_radius)
+                selection_mask = np.maximum(selection_mask, feathered)
             return selection_mask
         return None
 

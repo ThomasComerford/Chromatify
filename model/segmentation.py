@@ -69,7 +69,7 @@ class SelectionListEntry:
         click_labels: list[int],
         source_mask_index: int,
         source_mask_count: int,
-        overlay_colour: tuple[int, int, int],
+        overlay_colour: tuple[int, int, int]
         ):
         self.id = id
         self.mask = mask
@@ -81,6 +81,7 @@ class SelectionListEntry:
         self.source_mask_count = source_mask_count
         self.overlay_colour = overlay_colour
         self.list_item = None
+        self.feather_radius = 0
 
     @classmethod
     def from_segmentation_result(cls, segmentation_result: Sam2SegmentationResult, id: int):
@@ -93,7 +94,7 @@ class SelectionListEntry:
             click_labels = segmentation_result.click_labels,
             source_mask_index = segmentation_result.active_mask_index,
             source_mask_count = len(segmentation_result.masks),
-            overlay_colour = ColourPool.get_colour(),
+            overlay_colour = ColourPool.get_colour()
         )
 
 
@@ -106,8 +107,14 @@ class SelectionListEntry:
         self.list_item = item
 
 
+    def refresh_name(self):
+        if self.list_item is None:
+            return
+
+        self.list_item.setText(self.generate_name())
+
 
     def generate_name(self) -> str:
-        return f"Mask #{self.id:02d}: {self.source_mask_index + 1}/{self.source_mask_count} (score: {self.score:.2f})"
+        return f"Mask #{self.id:02d}: {self.source_mask_index + 1}/{self.source_mask_count} - score: {self.score:.2f} - feather: {self.feather_radius:2}px"
 
 

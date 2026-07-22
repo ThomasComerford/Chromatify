@@ -1,6 +1,7 @@
 from PyQt6.QtCore import QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QIcon, QPainter, QPixmap
 from PyQt6.QtWidgets import (
+    QCheckBox,
     QGraphicsPixmapItem,
     QGraphicsScene,
     QGraphicsView,
@@ -21,8 +22,12 @@ from PyQt6.QtWidgets import (
 )
 
 from model.zoom_model import ZoomModel
-from ui.zoom_control_widget import ZoomControlWidget
 from ui.resettable_slider import ResettableSlider
+from ui.zoom_control_widget import ZoomControlWidget
+
+
+FEATHER_SCALE_FACTOR = 200
+FEATHER_MIN_IMAGE_SIZE = 300
 
 
 class ControlPanel(QWidget):
@@ -41,6 +46,8 @@ class ControlPanel(QWidget):
     create_layer_from_selections_requested = pyqtSignal()
     saturation_value_changed = pyqtSignal(int)
     opacity_value_changed = pyqtSignal(int)
+    feather_value_changed = pyqtSignal(int)
+    global_checkbox_toggled = pyqtSignal(bool)
 
 
     def __init__(self, parent=None):
@@ -96,6 +103,38 @@ class ControlPanel(QWidget):
         # Add label for active selection
         self.pending_selection_label = QLabel("")
         selections_group.layout().addWidget(self.pending_selection_label)
+
+
+        feather_controls_layout = QHBoxLayout()
+        feather_controls_layout.addSpacing(4)
+        self.feather_label = QLabel("Feather: ")
+        self.feather_label.setToolTip("Feather radius for the selection")
+        self.feather_label.setEnabled(False)
+        feather_controls_layout.addWidget(self.feather_label)
+
+        self.feather_slider = QSlider(Qt.Orientation.Horizontal)
+        self.feather_slider.setRange(0, 10)
+        self.feather_slider.setValue(5)
+        self.feather_slider.setTickPosition(QSlider.TickPosition.TicksBelow)
+        self.feather_slider.setEnabled(False)
+        self.feather_slider.setToolTip("Feather radius for the selection")
+        self.feather_slider.valueChanged.connect(self.feather_value_changed.emit)
+        feather_controls_layout.addWidget(self.feather_slider)
+
+        self.global_checkbox = QCheckBox()
+        self.global_checkbox.setChecked(False)
+        self.global_checkbox.setEnabled(False)
+        self.global_checkbox.setToolTip("Apply to all selections")
+        self.global_checkbox.stateChanged.connect(self.global_checkbox_toggled.emit)
+        feather_controls_layout.addWidget(self.global_checkbox)
+
+        self.global_label = QLabel("Global")
+        self.global_label.setToolTip("Apply to all selections")
+        self.global_label.setEnabled(False)
+        feather_controls_layout.addWidget(self.global_label)
+        feather_controls_layout.setStretchFactor(self.feather_slider, 1)
+        feather_controls_layout.addSpacing(6)
+        selections_group.layout().addLayout(feather_controls_layout)
 
         selections_button_layout = QHBoxLayout()
 
@@ -292,3 +331,18 @@ class ControlPanel(QWidget):
         super().resizeEvent(event)
         self.fit_thumbnail()
 
+
+    def configure_feather_slider(self, image_dimension: int) -> None:
+        if image_dimension is None:
+            return
+
+        if image_dimension <= FEATHER_MIN_IMAGE_SIZE:
+            # If the image is too small, set the feather slider to 0
+            max_radius = 0
+        else:
+            # Set this to an appropriate value for the image
+            max_radius = image_dimension // FEATHER_SCALE_FACTOR
+
+        self.feather_slider.setValue(0)
+        self.feather_slider.setRange(0, max_radius)
+        self.feather_slider.setTickInterval(max_radius // 8)

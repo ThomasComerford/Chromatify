@@ -6,6 +6,7 @@ from PyQt6.QtCore import QPointF, pyqtSignal
 from model.segmentation import Sam2SegmentationResult
 from services.segmentation import Sam2Segmenter
 from workers.background_worker import BackgroundWorker
+from services.image_utils import np_array_from_qpointf_list
 
 logger = logging.getLogger(__name__)
 
@@ -16,31 +17,34 @@ class SegmentationWorker(BackgroundWorker):
     def __init__(self, 
         segmenter: Sam2Segmenter,
         image_rgb: np.ndarray,
-        click_position: QPointF,
-        left_button_pressed: bool
+        click_positions: list[QPointF],
+        click_labels: list[int],
+        previous_logits: np.ndarray | None = None
     ):
         super().__init__()
         self.segmenter = segmenter
         self.image_rgb = image_rgb
-        self.click_position = click_position
-        self.left_button_pressed = left_button_pressed
+        self.click_positions = click_positions
+        self.click_labels = click_labels
+        self.previous_logits = previous_logits
+
 
     def perform_segmentation(self):
         try:
             self.segmenter.set_image(self.image_rgb)
-            point_label = 1 if self.left_button_pressed else 0
-            masks, scores, logits = self.segmenter.predict_from_points([[self.click_position.x(), self.click_position.y()]], [point_label])
+            point_coords = np_array_from_qpointf_list(self.click_positions)
+            masks, scores, logits = self.segmenter.predict_from_points(point_coords, self.click_labels, self.previous_logits)
 
-            #masks, scores, logits = sort_segmentation_results_by_score(masks, scores, logits)
             highest_scoring_mask_index = int(np.argmax(scores))
 
             logger.debug(f"Segmentation result: scores={scores}")
             logger.debug(f"Segmentation result: masks size={masks.shape}")
             segmentation_result = Sam2SegmentationResult(
-                click_position=self.click_position,
                 masks=masks,
                 scores=scores,
                 logits=logits,
+                click_positions=self.click_positions,
+                click_labels=self.click_labels,
                 active_mask_index=highest_scoring_mask_index
             )
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 from PIL import Image, ImageEnhance, ImageQt
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QColor, QPixmap, QImage
+from PyQt6.QtGui import QColor, QPixmap
 from PyQt6.QtWidgets import (
     QCheckBox,
     QHBoxLayout,

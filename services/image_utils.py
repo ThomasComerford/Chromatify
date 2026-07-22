@@ -3,13 +3,18 @@ from logging import getLogger
 import numpy as np
 from PIL import Image
 from PIL.ImageQt import ImageQt
-from PyQt6.QtCore import QPoint, Qt
+from PyQt6.QtCore import QPoint, Qt, QPointF
 from PyQt6.QtGui import QColor, QPainter, QPixmap
+
+
 
 logger = getLogger("Chromatify")
 
 
-MASK_COLOR = (0, 255, 0, 128)
+
+EXISTING_SELECTION_MASK_ALPHA = 64
+ACTIVE_SELECTION_MASK_ALPHA = 128
+PENDING_SELECTION_MASK_COLOR = (0, 255, 0, 128)
 
 
 
@@ -172,4 +177,29 @@ def apply_mask_as_alpha(pixmap: QPixmap, mask: np.ndarray) -> QPixmap:
     rgba.putalpha(Image.fromarray(mask.astype(np.uint8), mode="L"))
     qimage = ImageQt(rgba) 
     return QPixmap.fromImage(qimage.copy())
+
+
+
+def render_overlaid_masks_as_rgba(
+    layers: list[tuple[np.ndarray, tuple[int, int, int, int]]],
+    height: int,
+    width: int,
+) -> np.ndarray:
+    """
+    layers: list of (mask, rgba_tuple)
+    Paint multiple masks over each other
+    """
+    rgba = np.zeros((height, width, 4), dtype=np.uint8)
+
+    for mask, colour in layers:
+        logger.debug(f"Rendering mask: {mask.shape}, {colour}")
+        if mask is None or mask.shape[:2] != (height, width):
+            continue
+        rgba[mask.astype(bool)] = colour
+
+    return rgba
+
+
+def np_array_from_qpointf_list(qpointf_list: list[QPointF]) -> np.ndarray:
+    return np.array([[point.x(), point.y()] for point in qpointf_list])
 

@@ -6,13 +6,14 @@ from PyQt6.QtGui import QImage, QPainter, QPixmap
 from PyQt6.QtWidgets import QGraphicsPixmapItem, QGraphicsScene, QGraphicsView
 
 from model.zoom_model import ZoomModel
-from services.image_utils import MASK_COLOR, mask_to_rgba_numpy
+from services.image_utils import render_overlaid_masks_as_rgba
+
 
 logger = logging.getLogger("Chromatify")
 
 
 class ImageGraphicsView(QGraphicsView):
-    image_clicked = pyqtSignal(QPointF, bool)
+    image_clicked = pyqtSignal(QPointF, Qt.MouseButton, Qt.KeyboardModifier)
     mask_change_requested = pyqtSignal(int)
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -26,7 +27,7 @@ class ImageGraphicsView(QGraphicsView):
         self._interaction_enabled = True
 
         self._mask = None
-        self._mask_item = None
+        self._mask_overlay_item = None
 
 
         # Configure view
@@ -47,7 +48,7 @@ class ImageGraphicsView(QGraphicsView):
         # Have to use BoundingRectShape here to ensure the entire pixmap is visible. Selection will change the zoom behaviour otherwise
         self._pixmap_item.setShapeMode(QGraphicsPixmapItem.ShapeMode.BoundingRectShape)
         self._scene.setSceneRect(self._pixmap_item.boundingRect())
-        self._mask_item = None
+        self._mask_overlay_item = None
         self._mask = None
 
 
@@ -77,46 +78,39 @@ class ImageGraphicsView(QGraphicsView):
         self.fitInView(self._scene.sceneRect(), Qt.AspectRatioMode.KeepAspectRatio)
 
 
-    def has_mask(self) -> bool:
-        return self._mask is not None
-
-    def set_mask_overlay(self, mask: np.ndarray) -> None:
-        self._mask = mask
-        self._render_mask_overlay()
-
-
-    def _render_mask_overlay(self) -> None:
-        if self._pixmap_item is None or self._mask is None:
+    def set_mask_overlays(self, mask_layers: list[tuple[np.ndarray, tuple[int, int, int, int]]]) -> None:
+        if self._pixmap_item is None:
             return
 
-        # Convert numpy array to QPixmap
-        rgba = mask_to_rgba_numpy(self._mask, MASK_COLOR)
-        height, width, _ = rgba.shape
+        if not mask_layers:
+            self.clear_mask_overlays()
+            return
+
+        width = self._pixmap_item.pixmap().width()
+        height = self._pixmap_item.pixmap().height()
+        rgba = render_overlaid_masks_as_rgba(mask_layers, height, width)
+
         image = QImage(rgba.data, width, height, width * 4, QImage.Format.Format_RGBA8888)
         mask_pixmap = QPixmap.fromImage(image.copy())
 
         # Add to scene
-        if self._mask_item is None:
-            self._mask_item = self._scene.addPixmap(mask_pixmap)
-            self._mask_item.setZValue(1)
+        if self._mask_overlay_item is None:
+            self._mask_overlay_item = self._scene.addPixmap(mask_pixmap)
+            self._mask_overlay_item.setZValue(1)
         else:
-            self._mask_item.setPixmap(mask_pixmap)
+            self._mask_overlay_item.setPixmap(mask_pixmap)
 
 
-    def clear_mask_overlay(self) -> None:
-        if self._mask_item is None:
+    def clear_mask_overlays(self) -> None:
+        if self._mask_overlay_item is not None:
+            self._scene.removeItem(self._mask_overlay_item)
+            self._mask_overlay_item = None
             self._mask = None
-            return
-        self._scene.removeItem(self._mask_item)
-        self._mask_item = None
-        self._mask = None
 
 
 
     def mousePressEvent(self, event) -> None:
         if self._interaction_enabled and self._pixmap_item is not None:
-
-            left_button_pressed = event.button() == Qt.MouseButton.LeftButton
 
             # Map mouse position to scene position
             scene_pos = self.mapToScene(event.position().toPoint())
@@ -124,7 +118,7 @@ class ImageGraphicsView(QGraphicsView):
             item_pos = self._pixmap_item.mapFromScene(scene_pos)
             # Check if item position is within pixmap item
             if self._pixmap_item.contains(item_pos):
-                self.image_clicked.emit(item_pos, left_button_pressed)
+                self.image_clicked.emit(item_pos, event.button(), event.modifiers())
                 event.accept()
                 return
 

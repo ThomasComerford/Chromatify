@@ -56,21 +56,27 @@ class Sam2Segmenter:
         self._image_set = False
 
 
-    def predict_from_points(self, points, labels) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    def predict_from_points(self, points, labels, logits: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         use_cuda = self.device.startswith("cuda") and torch.cuda.is_available()
+
+        # Don't want multiple mask output if we're refining a mask
+        multimask_output = logits is None
+
         with torch.inference_mode():
             if use_cuda:
                 with torch.autocast("cuda", dtype=torch.bfloat16):
                     masks, scores, logits = self.predictor.predict(
                         point_coords=np.array(points),
                         point_labels=np.array(labels),
-                        multimask_output=True,
+                        multimask_output=multimask_output,
+                        mask_input=logits[None, ...] if logits is not None else None,
                     )
             else:
                 masks, scores, logits = self.predictor.predict(
                     point_coords=np.array(points),
                     point_labels=np.array(labels),
-                    multimask_output=True,
+                    multimask_output=multimask_output,
+                    mask_input=logits[None, ...] if logits is not None else None,
                 )
         return masks, scores, logits
 

@@ -7,7 +7,6 @@ from PyQt6.QtCore import QPoint, Qt, QPointF
 from PyQt6.QtGui import QColor, QPainter, QPixmap
 
 
-
 logger = getLogger("Chromatify")
 
 
@@ -16,15 +15,6 @@ EXISTING_SELECTION_MASK_ALPHA = 64
 ACTIVE_SELECTION_MASK_ALPHA = 128
 PENDING_SELECTION_MASK_COLOR = (0, 255, 0, 128)
 
-
-
-def mask_to_rgba_numpy(mask: np.ndarray, color=(0, 255, 0, 128)) -> np.ndarray:
-    """
-    Convert a mask to a numpy array of RGBA values.
-    """
-    rgba = np.zeros((*mask.shape, 4), dtype=np.uint8)
-    rgba[mask.astype(bool)] = color
-    return rgba
 
 
 def calculate_mask_bounding_box_coords(mask: np.ndarray) -> tuple[int, int, int, int] | None:
@@ -70,7 +60,7 @@ def letterbox_content_rect(
     pixmap: QPixmap,
     canvas_width: int,
     canvas_height: int,
-) -> tuple[int, int, int, int]:
+) -> tuple[int, int, int, int, QPixmap]:
     """
     Return x, y, width, height of the image content inside a letterboxed canvas.
     """
@@ -85,7 +75,7 @@ def letterbox_content_rect(
     # Calculate the x and y offsets to center the scaled pixmap in the canvas
     x = (canvas_width - scaled.width()) // 2
     y = (canvas_height - scaled.height()) // 2
-    return x, y, scaled.width(), scaled.height()
+    return x, y, scaled.width(), scaled.height(), scaled
 
 
 def letterbox_pixmap(
@@ -105,16 +95,8 @@ def letterbox_pixmap(
     if pixmap.isNull() or width <= 0 or height <= 0:
         return canvas
 
-    # Determine coordinates and dimensions
-    x, y, content_width, content_height = letterbox_content_rect(pixmap, width, height)
-
-    # Scale pixmap to content dimensions
-    scaled_pixmap = pixmap.scaled(
-        content_width,
-        content_height,
-        Qt.AspectRatioMode.IgnoreAspectRatio,
-        Qt.TransformationMode.SmoothTransformation,
-    )
+    # Determine coordinates and dimensions, and scale pixmap
+    x, y, content_width, content_height, scaled_pixmap = letterbox_content_rect(pixmap, width, height)
 
     painter = QPainter(canvas)
     painter.drawPixmap(QPoint(x, y), scaled_pixmap)
@@ -122,11 +104,7 @@ def letterbox_pixmap(
     return canvas
 
 
-
-def merge_pixmap_l_with_ab(
-    luminance_pixmap: QPixmap,
-    colour_pixmap: QPixmap,
-) -> QPixmap:
+def merge_pixmap_l_with_ab(luminance_pixmap: QPixmap, colour_pixmap: QPixmap) -> QPixmap:
     """
     Build an RGB image using L from one pixmap and a,b from another.
     """
@@ -139,7 +117,7 @@ def merge_pixmap_l_with_ab(
     _, a_channel, b_channel = ab_image.split()
 
     # Get the content rect of the luminance pixmap
-    x, y, content_width, content_height = letterbox_content_rect(
+    x, y, content_width, content_height, _ = letterbox_content_rect(
         luminance_pixmap,
         colour_pixmap.width(),
         colour_pixmap.height(),
@@ -179,7 +157,6 @@ def apply_mask_as_alpha(pixmap: QPixmap, mask: np.ndarray) -> QPixmap:
     return QPixmap.fromImage(qimage.copy())
 
 
-
 def render_overlaid_masks_as_rgba(
     layers: list[tuple[np.ndarray, tuple[int, int, int, int]]],
     height: int,
@@ -188,6 +165,7 @@ def render_overlaid_masks_as_rgba(
     """
     layers: list of (mask, rgba_tuple)
     Paint multiple masks over each other
+    Uses opacity comparison to deal with overlapping masks
     """
     rgba = np.zeros((height, width, 4), dtype=np.uint8)
 
@@ -223,6 +201,9 @@ def np_array_from_qpointf_list(qpointf_list: list[QPointF]) -> np.ndarray:
 
 
 def feather_mask(mask: np.ndarray, radius: int) -> np.ndarray:
+    """
+    Feather a mask by a given radius
+    """
     original_mask = (mask.astype(np.uint8) * 255)
     if radius == 0:
         return original_mask

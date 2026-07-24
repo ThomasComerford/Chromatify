@@ -1,5 +1,3 @@
-import logging
-
 import numpy as np
 from PyQt6.QtCore import QPointF, Qt, pyqtSignal
 from PyQt6.QtGui import QImage, QPainter, QPixmap
@@ -8,8 +6,6 @@ from PyQt6.QtWidgets import QGraphicsPixmapItem, QGraphicsScene, QGraphicsView
 from model.zoom_model import ZoomModel
 from services.image_utils import render_overlaid_masks_as_rgba
 
-
-logger = logging.getLogger("Chromatify")
 
 
 class ImageGraphicsView(QGraphicsView):
@@ -23,12 +19,7 @@ class ImageGraphicsView(QGraphicsView):
         self._pixmap_item: QGraphicsPixmapItem | None = None
         self.setScene(self._scene)
         self._zoom_model: ZoomModel | None = None
- 
-        self._interaction_enabled = True
-
-        self._mask = None
         self._mask_overlay_item = None
-
 
         # Configure view
         self.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -49,17 +40,11 @@ class ImageGraphicsView(QGraphicsView):
         self._pixmap_item.setShapeMode(QGraphicsPixmapItem.ShapeMode.BoundingRectShape)
         self._scene.setSceneRect(self._pixmap_item.boundingRect())
         self._mask_overlay_item = None
-        self._mask = None
 
 
     def set_zoom_model(self, zoom_model: ZoomModel):
         self._zoom_model = zoom_model
         self._zoom_model.zoomChanged.connect(self._apply_zoom)
-
-
-    def set_interaction_enabled(self, enabled: bool):
-        self._interaction_enabled = enabled
-
 
     def _apply_zoom(self, scale: float) -> None:
         if self._pixmap_item is None:
@@ -70,13 +55,11 @@ class ImageGraphicsView(QGraphicsView):
             self.resetTransform()
             self.scale(scale, scale)
 
-
     def fit_image(self) -> None:
         if self._pixmap_item is None:
             return
         self.resetTransform()
         self.fitInView(self._scene.sceneRect(), Qt.AspectRatioMode.KeepAspectRatio)
-
 
     def set_mask_overlays(self, mask_layers: list[tuple[np.ndarray, tuple[int, int, int, int]]]) -> None:
         if self._pixmap_item is None:
@@ -100,18 +83,13 @@ class ImageGraphicsView(QGraphicsView):
         else:
             self._mask_overlay_item.setPixmap(mask_pixmap)
 
-
     def clear_mask_overlays(self) -> None:
         if self._mask_overlay_item is not None:
             self._scene.removeItem(self._mask_overlay_item)
             self._mask_overlay_item = None
-            self._mask = None
-
-
 
     def mousePressEvent(self, event) -> None:
-        if self._interaction_enabled and self._pixmap_item is not None:
-
+        if self._pixmap_item is not None:
             # Map mouse position to scene position
             scene_pos = self.mapToScene(event.position().toPoint())
             # Map scene position to item position
@@ -121,14 +99,10 @@ class ImageGraphicsView(QGraphicsView):
                 self.image_clicked.emit(item_pos, event.button(), event.modifiers())
                 event.accept()
                 return
-
         super().mousePressEvent(event)
 
-
-
     def wheelEvent(self, event) -> None:
-
-        if not self._interaction_enabled or self._pixmap_item is None or self._zoom_model is None:
+        if self._pixmap_item is None or self._zoom_model is None:
             super().wheelEvent(event)
             return
 
@@ -149,8 +123,6 @@ class ImageGraphicsView(QGraphicsView):
             self._zoom_model.step(direction)
             event.accept()
 
-
-
     def resizeEvent(self, event):
         super().resizeEvent(event)
         # Tell the zoom model about the new viewport size
@@ -158,15 +130,8 @@ class ImageGraphicsView(QGraphicsView):
             vp = self.viewport()
             self._zoom_model.set_viewport_size(vp.width(), vp.height())
 
-
-
-    @property
-    def scene(self) -> QGraphicsScene:
-        return self._scene
-
     @property
     def pixmap_item(self) -> QGraphicsPixmapItem | None:
         return self._pixmap_item
-
 
 

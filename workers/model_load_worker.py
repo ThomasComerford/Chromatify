@@ -5,6 +5,9 @@ from workers.background_worker import BackgroundWorker
 
 
 class ModelLoadWorker(BackgroundWorker):
+    """
+    Worker to load the model for the segmentation
+    """
     model_loaded = pyqtSignal(object)
 
     def __init__(self, checkpoint: str, device: str = "cuda"):

@@ -1,7 +1,7 @@
 from logging import getLogger
 
 import numpy as np
-from PyQt6.QtCore import QPoint, QSettings, QSize, Qt, pyqtSignal
+from PyQt6.QtCore import QPoint, QSettings, QSize, Qt
 from PyQt6.QtGui import QCloseEvent, QPixmap
 from PyQt6.QtWidgets import (
     QComboBox,
@@ -21,12 +21,7 @@ logger = getLogger("Chromatify")
 
 
 
-
 class DeoldifyPanel(ColourisationPanel):
-    colourise_requested = pyqtSignal()
-    save_requested = pyqtSignal()
-    fit_image_requested = pyqtSignal(bool)
-
 
     def __init__(
         self, 
@@ -86,14 +81,13 @@ class DeoldifyPanel(ColourisationPanel):
         self.render_factor_slider.valueChanged.connect(self._on_render_factor_changed)
         controls_layout.addWidget(self.render_factor_slider)
 
-
+        # Add buttons
         self.colourise_button = QPushButton("Colourise")
         self.colourise_button.clicked.connect(lambda: self._on_colourise_image(post_process=True))
         self.preview_button = QPushButton("Preview")
         self.preview_button.clicked.connect(self._on_preview_image)
         self.save_button = QPushButton("Save")
         self.cancel_button = QPushButton("Cancel")
-
         controls_layout.addWidget(self.colourise_button)
         controls_layout.addWidget(self.preview_button)
         controls_layout.addWidget(self.save_button)
@@ -121,13 +115,11 @@ class DeoldifyPanel(ColourisationPanel):
         self.save_button.clicked.connect(self._on_save_new_layer)
         self.cancel_button.clicked.connect(self.close)
 
-
     def closeEvent(self, event: QCloseEvent) -> None:
         self.settings.setValue("deoldify_size", self.size())
         self.settings.setValue("deoldify_position", self.pos())
         self.settings.setValue("deoldify_render_factor", self.render_factor)
         super().closeEvent(event)
-
 
     def _on_save_new_layer(self) -> None:
         self.deoldify_colouriser.image_count += 1
@@ -137,11 +129,9 @@ class DeoldifyPanel(ColourisationPanel):
             layer_name = f"DeOldify #{self.deoldify_colouriser.image_count:02d}"
         super()._save_new_layer(layer_name)
 
-
     def _on_render_factor_changed(self, value: int) -> None:
         self.render_factor = value
         self.render_factor_label.setText(f"Render Factor: {self.render_factor}")
-
 
     def _on_context_slider_changed(self, value: int) -> None:
         if value == self.last_context_percent:
@@ -151,16 +141,13 @@ class DeoldifyPanel(ColourisationPanel):
         super()._on_context_slider_changed(value)
         self.context_slider_label.setText(f"Additional context: {self.current_context_percent}%")
 
-
     def _on_colourise_image(self, post_process: bool = True) -> None:
-
         if self._get_pixmap() is None:
             return
 
         self.colourise_button.setEnabled(False)
 
         logger.info(f"Calling DeOldify Colouriser service to colourise image with render factor {self.render_factor} and post process {post_process}")
-
 
         try:
             result = self.deoldify_colouriser.colourise(
@@ -183,7 +170,6 @@ class DeoldifyPanel(ColourisationPanel):
             self.last_result_pixmap = result
         else:
             logger.error("Failed to colourise image")
-
 
     def _on_preview_image(self) -> None:
         self._on_colourise_image(post_process=False)

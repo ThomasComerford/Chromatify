@@ -1,10 +1,17 @@
+from logging import getLogger
+
 from PyQt6.QtCore import QObject, pyqtSignal
 
-_100 = 1.0
-_200 = 2.0
+SCALE_100 = 1.0
+SCALE_200 = 2.0
 
+
+logger = getLogger("Chromatify")
 
 class ZoomModel(QObject):
+    """
+    Model for the zoom level of the image
+    """
     zoomChanged = pyqtSignal(float)
     stateChanged = pyqtSignal()
 
@@ -57,7 +64,9 @@ class ZoomModel(QObject):
             return 1.0
 
         # Return minimum of the width and height ratios
-        return min(view_w / image_w, view_h / image_h)
+        result = min(view_w / image_w, view_h / image_h)
+        logger.debug(f"Fit scale: {result}")
+        return result
 
     def _should_start_at_fit(self) -> bool:
         image_w, image_h = self._image_size
@@ -112,12 +121,12 @@ class ZoomModel(QObject):
 
         # Build the stops, based on fit scale
         fit = self.fit_scale()
-        if fit < _100:
-            self._stops = [None, _100, _200]
-        elif fit < _200:
-            self._stops = [_100, None, _200]
+        if fit < SCALE_100:
+            self._stops = [None, SCALE_100, SCALE_200]
+        elif fit < SCALE_200:
+            self._stops = [SCALE_100, None, SCALE_200]
         else:
-            self._stops = [_100, _200, None]
+            self._stops = [SCALE_100, SCALE_200, None]
 
         # Figure out index and anchored to fit
         if is_initial_state:
@@ -125,7 +134,7 @@ class ZoomModel(QObject):
                 self._index = self._stops.index(None)
                 self._anchored_to_fit = True
             else:
-                self._index = self._stops.index(_100)
+                self._index = self._stops.index(SCALE_100)
                 self._anchored_to_fit = False
         elif previous_scale is None:
             self._index = self._stops.index(None)

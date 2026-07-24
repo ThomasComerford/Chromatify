@@ -6,6 +6,9 @@ logger = getLogger("Chromatify")
 
 
 class Colouriser:
+    """
+    Base class for colouriser services
+    """
     def __init__(self, name: str, input_file_path: str, output_file_path: str, hostname: str = "localhost", port: int = 5001):
         self.name = name
         self.input_file_path = input_file_path
@@ -22,9 +25,9 @@ class Colouriser:
             logger.info(f"Response: {response.status_code}")
             if response.status_code == 200:
                 self.available = True
-            return True
         except requests.exceptions.RequestException:
             self.available = False
-            return False
+
+        return self.available
 
 

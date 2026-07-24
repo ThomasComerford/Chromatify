@@ -8,15 +8,16 @@ from ui.image_graphics_view import ImageGraphicsView
 
 
 class ImageEditor(QWidget):
+    """
+    Main widget for the image editor
+    """
     def __init__(self, control_panel_width: int, parent=None):
         super().__init__(parent)
 
         self.control_panel_width = control_panel_width
 
         self.main_view = ImageGraphicsView()
-
         self.control_panel = ControlPanel()
-
         self.busy_overlay = BusyOverlay(self)
 
         self.main_view.set_zoom_model(self.control_panel.zoom_model)
@@ -35,7 +36,6 @@ class ImageEditor(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.splitter)
-
 
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)
@@ -62,6 +62,4 @@ class ImageEditor(QWidget):
         if len(sizes) >= 2:
             self.control_panel_width = sizes[1]
  
-
-
 

@@ -21,10 +21,9 @@ def get_model_cfg_for_checkpoint(checkpoint: str) -> str:
     except KeyError as exc:
         raise ValueError(f"Unknown SAM 2 checkpoint filename: {name}") from exc
 
-
 def sort_segmentation_results_by_score(masks: np.ndarray, scores: np.ndarray, logits: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     if len(masks) != len(scores) or len(masks) != len(logits):
-        raise ValueError("All should have the same length")
+        raise ValueError("All inputs should have the same length")
 
     # Want to give the user multiple masks, but sorted by confidence score
     sorted_indices = np.argsort(scores)
@@ -45,16 +44,13 @@ class Sam2Segmenter:
             build_sam2(model_cfg, checkpoint, device=device)
         )
 
-
     def set_image(self, rgb_numpy: np.ndarray) -> None:
         if not self._image_set:
             self.predictor.set_image(rgb_numpy)
             self._image_set = True
 
-
     def reset_image_set_flag(self) -> None:
         self._image_set = False
-
 
     def predict_from_points(self, points, labels, logits: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         use_cuda = self.device.startswith("cuda") and torch.cuda.is_available()

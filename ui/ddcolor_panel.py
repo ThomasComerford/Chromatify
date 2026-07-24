@@ -1,7 +1,7 @@
 from logging import getLogger
 
 import numpy as np
-from PyQt6.QtCore import QPoint, QSettings, QSize, Qt, pyqtSignal
+from PyQt6.QtCore import QPoint, QSettings, QSize, Qt
 from PyQt6.QtGui import QCloseEvent, QPixmap
 from PyQt6.QtWidgets import (
     QApplication,
@@ -22,9 +22,6 @@ logger = getLogger("Chromatify")
 
 
 class DDColorPanel(ColourisationPanel):
-    colourise_requested = pyqtSignal()
-    save_requested = pyqtSignal()
-
 
     def __init__(
         self,
@@ -96,12 +93,10 @@ class DDColorPanel(ColourisationPanel):
 
         layout.addWidget(controls_widget)
 
-
     def closeEvent(self, event: QCloseEvent) -> None:
         self.settings.setValue("ddcolor_size", self.size())
         self.settings.setValue("ddcolor_position", self.pos())
         super().closeEvent(event)
-
 
     def _on_save_new_layer(self) -> None:
         self.ddcolor_colouriser.image_count += 1
@@ -111,7 +106,6 @@ class DDColorPanel(ColourisationPanel):
             layer_name = f"DDColor #{self.ddcolor_colouriser.image_count:02d}"
         super()._save_new_layer(layer_name)
 
-
     def _on_context_slider_changed(self, value: int) -> None:
         if value == self.last_context_percent:
             return
@@ -120,9 +114,7 @@ class DDColorPanel(ColourisationPanel):
         super()._on_context_slider_changed(value)
         self.context_slider_label.setText(f"Additional context: {self.current_context_percent}%")
 
-
     def _on_colourise_image(self) -> None:
-
         if self._get_pixmap() is None:
             return
 
@@ -139,7 +131,6 @@ class DDColorPanel(ColourisationPanel):
         logger.debug(f"Background colour: {background}")
 
         logger.info("Calling DDColor Colouriser service to colourise image")
-
 
         try:
             result = self.ddcolor_colouriser.colourise(self._get_pixmap(), self.model_dropdown.currentText(), scale_image, background)
@@ -158,6 +149,4 @@ class DDColorPanel(ColourisationPanel):
             self.last_result_pixmap = result
         else:
             QMessageBox.warning(self, "Colourisation Failed", "Failed to colourise image.")
-
-
 

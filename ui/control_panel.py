@@ -146,9 +146,7 @@ class ControlPanel(QWidget):
 
         # Add delete selection button
         self.delete_selection_button = QPushButton("Delete selection")
-        self.delete_selection_button.clicked.connect(
-            lambda: self.delete_selection_list_item_requested.emit(self.selections_list.currentItem())
-        )
+        self.delete_selection_button.clicked.connect(self._emit_delete_selection)
         self.delete_selection_button.setEnabled(False)
         selections_button_layout.addWidget(self.delete_selection_button)
         selections_group.layout().addLayout(selections_button_layout)
@@ -214,7 +212,7 @@ class ControlPanel(QWidget):
         self.layer_up_button = QPushButton()
         self.layer_up_button.setToolTip("Move selected layer up")
         self.layer_up_button.clicked.connect(
-            lambda: self.move_layer_up_requested.emit(self.layer_tree.currentItem())
+            self._emit_move_layer_up
         )
         self.layer_up_button.setEnabled(False)
         self.layer_up_button.setIcon(self.layer_up_button.style().standardIcon(QStyle.StandardPixmap.SP_ArrowUp))
@@ -223,7 +221,7 @@ class ControlPanel(QWidget):
         self.layer_down_button = QPushButton()
         self.layer_down_button.setToolTip("Move selected layer down")
         self.layer_down_button.clicked.connect(
-            lambda: self.move_layer_down_requested.emit(self.layer_tree.currentItem())
+            self._emit_move_layer_down
         )
         self.layer_down_button.setEnabled(False)
         self.layer_down_button.setIcon(self.layer_down_button.style().standardIcon(QStyle.StandardPixmap.SP_ArrowDown))
@@ -231,9 +229,7 @@ class ControlPanel(QWidget):
 
         self.delete_layer_button = QPushButton()
         self.delete_layer_button.setToolTip("Delete selected layer")
-        self.delete_layer_button.clicked.connect(
-            lambda: self.delete_layer_list_item_requested.emit(self.layer_tree.currentItem())
-        )
+        self.delete_layer_button.clicked.connect(self._emit_delete_layer)
         self.delete_layer_button.setEnabled(False)
         self.delete_layer_button.setIcon(self.delete_layer_button.style().standardIcon(QStyle.StandardPixmap.SP_DialogDiscardButton))
         layer_actions.addWidget(self.delete_layer_button)
@@ -271,6 +267,7 @@ class ControlPanel(QWidget):
         layer_effect_controls = QHBoxLayout()
         layer_effect_controls.addWidget(self.saturation_label)
         layer_effect_controls.addWidget(self.saturation_slider)
+        layer_effect_controls.addSpacing(4)
         layer_effect_controls.addWidget(self.opacity_label)
         layer_effect_controls.addWidget(self.opacity_slider)
         layers_group.layout().addLayout(layer_effect_controls)
@@ -291,6 +288,26 @@ class ControlPanel(QWidget):
         button_row.addWidget(self.save_button)
 
         layout.addLayout(button_row)
+
+    def _emit_delete_selection(self) -> None:
+        item = self.selections_list.currentItem()
+        if item is not None:
+            self.delete_selection_list_item_requested.emit(item)
+
+    def _emit_move_layer_up(self) -> None:
+        item = self.layer_tree.currentItem()
+        if item is not None:
+            self.move_layer_up_requested.emit(item)
+
+    def _emit_move_layer_down(self) -> None:
+        item = self.layer_tree.currentItem()
+        if item is not None:
+            self.move_layer_down_requested.emit(item)
+
+    def _emit_delete_layer(self) -> None:
+        item = self.layer_tree.currentItem()
+        if item is not None:
+            self.delete_layer_list_item_requested.emit(item)
 
     def set_thumbnail_pixmap(self, pixmap: QPixmap) -> None:
         self.thumbnail_scene.clear()
@@ -318,7 +335,6 @@ class ControlPanel(QWidget):
         finally:
             self._fitting_thumbnail = False
 
-
     def _icon_to_label(self, icon: QIcon, size: int = 16) -> QLabel:
         # Build QLabel from an icon
         label = QLabel()
@@ -330,7 +346,6 @@ class ControlPanel(QWidget):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self.fit_thumbnail()
-
 
     def configure_feather_slider(self, image_dimension: int) -> None:
         if image_dimension is None:

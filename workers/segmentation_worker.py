@@ -4,14 +4,17 @@ import numpy as np
 from PyQt6.QtCore import QPointF, pyqtSignal
 
 from model.segmentation import Sam2SegmentationResult
-from services.segmentation import Sam2Segmenter
-from workers.background_worker import BackgroundWorker
 from services.image_utils import np_array_from_qpointf_list
+from services.segmentation import Sam2Segmenter, sort_segmentation_results_by_score
+from workers.background_worker import BackgroundWorker
 
 logger = logging.getLogger(__name__)
 
 
 class SegmentationWorker(BackgroundWorker):
+    """
+    Worker to perform the segmentation
+    """
     segmentation_done = pyqtSignal(object)
 
     def __init__(self, 
@@ -28,14 +31,13 @@ class SegmentationWorker(BackgroundWorker):
         self.click_labels = click_labels
         self.previous_logits = previous_logits
 
-
     def perform_segmentation(self):
         try:
             self.segmenter.set_image(self.image_rgb)
             point_coords = np_array_from_qpointf_list(self.click_positions)
             masks, scores, logits = self.segmenter.predict_from_points(point_coords, self.click_labels, self.previous_logits)
 
-            highest_scoring_mask_index = int(np.argmax(scores))
+            masks, scores, logits = sort_segmentation_results_by_score(masks, scores, logits)
 
             logger.debug(f"Segmentation result: scores={scores}")
             logger.debug(f"Segmentation result: masks size={masks.shape}")
@@ -45,7 +47,7 @@ class SegmentationWorker(BackgroundWorker):
                 logits=logits,
                 click_positions=self.click_positions,
                 click_labels=self.click_labels,
-                active_mask_index=highest_scoring_mask_index
+                active_mask_index=0
             )
 
             self.segmentation_done.emit(segmentation_result)

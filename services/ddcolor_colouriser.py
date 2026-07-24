@@ -54,8 +54,6 @@ class DDColorColouriser(Colouriser):
 
         return merge_pixmap_l_with_ab(pixmap, colour_pixmap)
 
-
-
     def call_colourise_endpoint(self, source_file: str, output_file: str, model_name: str):
         response = requests.post(f"http://{self.hostname}:{self.port}/colourise", json={
             "source_file": source_file,
@@ -63,7 +61,4 @@ class DDColorColouriser(Colouriser):
             "model_name": model_name
         })
         return response.status_code == 200
-
-
-
 

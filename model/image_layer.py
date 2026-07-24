@@ -1,4 +1,4 @@
-from __future__ import annotations
+from enum import Enum
 
 import numpy as np
 from PIL import Image, ImageEnhance, ImageQt
@@ -13,21 +13,25 @@ from PyQt6.QtWidgets import (
 )
 
 
+class ImageLayerType(Enum):
+    ORIGINAL_BANDW = "Original B&W"
+    COLOURISED_LAYER = "Colourised Layer" # User colourised a layer
+    COLOURISED_LAYER_SELECTION = "Colourised Layer (Selection)" # User colourised a layer and then made selections on it
+    COLOURISED_SELECTION = "Colourised Selection" # User colourised a selection on the original layer
+
+
 class ImageLayer:
-    def __init__(self, name: str, pixmap: QPixmap, parent: 'ImageLayer' | None = None):
+    def __init__(self, name: str, pixmap: QPixmap, type: ImageLayerType):
         self.name = name
         self.pixmap = pixmap
-        self.parent = parent
         self.image_rgb = np.array(Image.fromqpixmap(pixmap).convert("RGB"))
         self.visible = True
         self.opacity = 100
         self.saturation = 100
         self.child_layer_count = 0
-        self.mask = None
-        self.locked = False
+        self._type = type
         self.tree_item: QTreeWidgetItem | None = None
         self.visibility_checkbox: QCheckBox | None = None
-
 
     def add_to_tree(self, tree: QTreeWidget) -> QTreeWidgetItem:
         item = QTreeWidgetItem(["", self.name, f"{self.saturation}%", f"{self.opacity}%"])
@@ -42,7 +46,7 @@ class ImageLayer:
         visibility_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
         visibility_layout.addWidget(visibility)
 
-        if self.locked:
+        if self.is_locked():
             item.setForeground(1, QColor("gray"))
             item.setForeground(2, QColor("gray"))
             item.setForeground(3, QColor("gray"))
@@ -58,10 +62,8 @@ class ImageLayer:
         self.visibility_checkbox = visibility
         return item
 
-
     def _on_visibility_toggled(self, checked: bool) -> None:
         self.visible = checked
-
 
     def render_layer_saturation(self) -> QPixmap:
         if self.saturation == 100:
@@ -83,4 +85,27 @@ class ImageLayer:
         r, g, b = rgb.split()
         out = Image.merge("RGBA", (r, g, b, a))
         return QPixmap.fromImage(ImageQt.ImageQt(out))
+
+    @property
+    def type(self) -> ImageLayerType | None:
+        return self._type
+
+    @type.setter
+    def type(self, type: ImageLayerType) -> None:
+        self._type = type
+
+    def is_locked(self) -> bool:
+        return self._type == ImageLayerType.ORIGINAL_BANDW
+
+    def is_colourisable(self) -> bool:
+        return self._type == ImageLayerType.ORIGINAL_BANDW
+
+    def is_colourised(self) -> bool:
+        return self._type in [ImageLayerType.COLOURISED_LAYER, ImageLayerType.COLOURISED_SELECTION, ImageLayerType.COLOURISED_LAYER_SELECTION]
+
+    def allows_selection(self) -> bool:
+        return self._type in [ImageLayerType.ORIGINAL_BANDW, ImageLayerType.COLOURISED_LAYER]
+
+    def can_create_layer_from_selections(self) -> bool:
+        return self._type == ImageLayerType.COLOURISED_LAYER
 

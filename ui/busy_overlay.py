@@ -1,12 +1,11 @@
-from PyQt6.QtCore import Qt, QEvent, QObject
-from PyQt6.QtWidgets import QWidget
-from PyQt6.QtWidgets import QVBoxLayout
-from PyQt6.QtWidgets import QLabel
-from PyQt6.QtWidgets import QProgressBar
-
+from PyQt6.QtCore import QEvent, QObject, Qt
+from PyQt6.QtWidgets import QLabel, QProgressBar, QVBoxLayout, QWidget
 
 
 class BusyOverlay(QWidget):
+    """
+    Overlay to display when the application is busy
+    """
     def __init__(self, parent: QWidget):
         super().__init__(parent)
 
@@ -53,5 +52,6 @@ class BusyOverlay(QWidget):
         return super().eventFilter(watched, event)
 
     def _sync_geometry(self) -> None:
-        if parent := self.parentWidget():
+        parent = self.parentWidget()
+        if parent is not None:
             self.setGeometry(parent.rect())

@@ -5,6 +5,9 @@ from model.zoom_model import ZoomModel
 
 
 class ZoomControlWidget(QWidget):
+    """
+    Label and slider to control the zoom level of the image
+    """
     def __init__(self, model: ZoomModel):
         super().__init__()
         self.model = model

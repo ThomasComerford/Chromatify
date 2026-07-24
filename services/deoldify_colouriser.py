@@ -30,7 +30,7 @@ class DeOldifyColouriser(Colouriser):
             os.remove(output_file)
 
 
-        if not self.call_colourise_endpoint("deoldify.png", "deoldify.png", model_name, render_factor, post_process):
+        if not self.call_colourise_endpoint("deoldify.png", model_name, render_factor, post_process):
             raise Exception(f"Failed to colourise image with {self.name}")
 
         # Wait for the output file to be created, or some time limit passes
@@ -47,8 +47,7 @@ class DeOldifyColouriser(Colouriser):
 
         return colour_pixmap
 
-
-    def call_colourise_endpoint(self, source_file: str, output_file: str, model_name: str, render_factor: int, post_process: bool = True):
+    def call_colourise_endpoint(self, source_file: str, model_name: str, render_factor: int, post_process: bool = True):
         response = requests.post(f"http://{self.hostname}:{self.port}/colourise", json={
             "source_file": source_file,
             "model_name": model_name,
@@ -56,5 +55,4 @@ class DeOldifyColouriser(Colouriser):
             "post_process": post_process,
         })
         return response.status_code == 200
-
 

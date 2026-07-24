@@ -211,10 +211,12 @@ class Chromatify(QMainWindow):
         # Enable DDColor colourise button if available
         if self.ddcolor_colouriser.available:
             self.image_editor.control_panel.colourise_ddcolor_button.setEnabled(True)
+            self.ddcolor_colouriser.image_count = 0
 
         # Enable DeOldify colourise button if available
         if self.deoldify_colouriser.available:
             self.image_editor.control_panel.colourise_deoldify_button.setEnabled(True)
+            self.deoldify_colouriser.image_count = 0
 
         # Enable show preview button and save button
         self.image_editor.control_panel.show_preview_button.setEnabled(True)

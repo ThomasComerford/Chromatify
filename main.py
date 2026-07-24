@@ -61,17 +61,17 @@ class Chromatify(QMainWindow):
         logger.setLevel(self.settings.value("log_level", logging.getLevelName(logging.INFO)))
 
         # Load window geometry and position
-        geometry = self.settings.value("geometry", QSize(800, 600))
-        position = self.settings.value("position", QPoint(100, 100))
+        geometry = self.settings.value("geometry", QSize(1200, 800))
+        position = self.settings.value("position", QPoint(180, 100))
         if isinstance(geometry, QSize):
             self.resize(geometry)
         else:
-            self.resize(800, 600)
+            self.resize(1200, 800)
 
         if isinstance(position, QPoint):
             self.move(position)
         else:
-            self.move(100, 100)
+            self.move(180, 100)
 
         # Use Enter/Return to apply a pending selection
         enter_shortcut = QShortcut(QKeySequence(Qt.Key.Key_Enter), self)

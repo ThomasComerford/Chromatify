@@ -1,11 +1,12 @@
 import numpy as np
-from PyQt6.QtCore import QPointF, Qt, pyqtSignal
+from PyQt6.QtCore import QPoint, QPointF, Qt, pyqtSignal
 from PyQt6.QtGui import QImage, QPainter, QPixmap
 from PyQt6.QtWidgets import QGraphicsPixmapItem, QGraphicsScene, QGraphicsView
 
 from model.zoom_model import ZoomModel
 from services.image_utils import render_overlaid_masks_as_rgba
 
+MOVE_THRESHOLD_PIXELS = 4
 
 
 class ImageGraphicsView(QGraphicsView):
@@ -28,8 +29,8 @@ class ImageGraphicsView(QGraphicsView):
         self.setResizeAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
         self.setBackgroundBrush(Qt.GlobalColor.black)
 
-        # TODO - add logic to switch between drag modes?
-        #self.setDragMode(QGraphicsView.DragMode.ScrollHandDrag)
+        self._panning = False
+        self._pan_start_pos = QPoint(0, 0)
         self.setDragMode(QGraphicsView.DragMode.NoDrag)
 
 
@@ -89,17 +90,55 @@ class ImageGraphicsView(QGraphicsView):
             self._mask_overlay_item = None
 
     def mousePressEvent(self, event) -> None:
-        if self._pixmap_item is not None:
-            # Map mouse position to scene position
-            scene_pos = self.mapToScene(event.position().toPoint())
-            # Map scene position to item position
-            item_pos = self._pixmap_item.mapFromScene(scene_pos)
-            # Check if item position is within pixmap item
-            if self._pixmap_item.contains(item_pos):
-                self.image_clicked.emit(item_pos, event.button(), event.modifiers())
-                event.accept()
-                return
-        super().mousePressEvent(event)
+        if self._pixmap_item is None:
+            super().mousePressEvent(event)
+            return
+
+        # Shift+Right Click is used when refining a selection, so only pan if shift is not held down
+        if self._right_click_no_shift(event):
+            self._panning = True
+            self._pan_moved = False
+            self._pan_start_pos = event.position().toPoint()
+            self._pan_press_pos = self._pan_start_pos
+            event.accept()
+            return
+
+        # Map mouse position to scene position
+        scene_pos = self.mapToScene(event.position().toPoint())
+        # Map scene position to item position
+        item_pos = self._pixmap_item.mapFromScene(scene_pos)
+        # Check if item position is within pixmap item
+        if self._pixmap_item.contains(item_pos):
+            self.image_clicked.emit(item_pos, event.button(), event.modifiers())
+
+    def mouseReleaseEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.RightButton and self._panning:
+            was_click = not self._pan_moved
+            self._panning = False
+            if was_click and self._pixmap_item is not None:
+                # Mapt coordinates and emit event
+                scene_pos = self.mapToScene(event.position().toPoint())
+                item_pos = self._pixmap_item.mapFromScene(scene_pos)
+                if self._pixmap_item.contains(item_pos):
+                    self.image_clicked.emit(item_pos, event.button(), event.modifiers())
+            event.accept()
+            return
+
+    def mouseMoveEvent(self, event) -> None:
+        # On if panning is active
+        if self._panning:
+            delta = event.position().toPoint() - self._pan_start_pos
+            if abs(delta.x()) > 0 or abs(delta.y()) > 0:
+                # Use manhattan length to measure how far the mouse moved
+                if (event.position().toPoint() - self._pan_press_pos).manhattanLength() > MOVE_THRESHOLD_PIXELS:
+                    self._pan_moved = True
+                # Update scroll bars
+                self._pan_start_pos = event.position().toPoint()
+                self.horizontalScrollBar().setValue(self.horizontalScrollBar().value() - delta.x())
+                self.verticalScrollBar().setValue(self.verticalScrollBar().value() - delta.y())
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
 
     def wheelEvent(self, event) -> None:
         if self._pixmap_item is None or self._zoom_model is None:
@@ -129,6 +168,12 @@ class ImageGraphicsView(QGraphicsView):
         if self._zoom_model:
             vp = self.viewport()
             self._zoom_model.set_viewport_size(vp.width(), vp.height())
+
+    def _right_click_no_shift(self, event) -> bool:
+        if event.button() == Qt.MouseButton.RightButton and not (event.modifiers() & Qt.KeyboardModifier.ShiftModifier):
+            return True
+        return False
+
 
     @property
     def pixmap_item(self) -> QGraphicsPixmapItem | None:

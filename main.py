@@ -78,6 +78,8 @@ class Chromatify(QMainWindow):
         enter_shortcut.activated.connect(self._on_enter_shortcut_activated)
         return_shortcut = QShortcut(QKeySequence(Qt.Key.Key_Return), self)
         return_shortcut.activated.connect(self._on_enter_shortcut_activated)
+        escape_shortcut = QShortcut(QKeySequence(Qt.Key.Key_Escape), self)
+        escape_shortcut.activated.connect(self._on_escape_shortcut_activated)
 
         # Set up services for colourisation
         self.ddcolor_panel = None
@@ -453,6 +455,10 @@ class Chromatify(QMainWindow):
 
     def _on_enter_shortcut_activated(self):
         self._apply_pending_segmentation_result()
+
+    def _on_escape_shortcut_activated(self):
+        self._clear_pending_segmentation_result()
+        self._refresh_mask_overlays()
 
     def _do_load_segmentation_model(self):
         # Set UI to busy

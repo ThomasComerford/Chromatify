@@ -1,0 +1,88 @@
+# Chromatify
+
+## Synopsis
+An image colourisation tool with powerful image segmentation abilities, enabling selective colourisation and selective masking through the use of layers.
+
+
+## Prerequisites
+Chromatify is designed to delegate the job of colourising images to a colourisation model that is running in a Docker container. Currently it supports two of those - DDColor and DeOldify.
+
+You will need to download pretrained weights for both of these and place them in a models subfolder at the same location as their respective Dockerfile.
+
+The DDColor image can be built, and a container started using the following command:
+
+```bash
+docker build -t ddcolor .
+
+docker run -it --name DDColor -p 5001:5001 --gpus all -v "<your shared folder>":/root/shared ddcolor
+```
+
+The DeOldify image can be built, and a container started using the following command:
+
+```bash
+docker build -t deoldify .
+
+docker run -it --name DeOldify -p 5003:5003 --gpus all -v "<your shared folder>":/root/shared deoldify
+```
+
+Note that the port numbers in these commands correspond to each container's respective Dockerfile and controller.py script. These can be changed if needed, but you will have to manually edit Chromatify's .ini file (see below) to make it work.
+Also note that if you are using Docker Desktop, you may need to explicitly provision these shared folders in the Docker Desktop settings.
+
+
+
+## Installation
+
+Chromatify was written using Python 3.11. Requirements can be installed as follows:
+
+```bash
+pip install -r requirements.txt
+```
+
+
+Chromatify is a PyQt6 application, and will load its configuration from a file in the following location:  
+```text
+<Your User Profile>/Chromatify/Chromatify/settings.ini
+```
+
+You can use the installation script (installation.py) to create this file for you before running the application.
+
+Chromatify uses Meta's Segment Anything Model 2 (SAM 2) for image segmentation. You will need to download suitable model weights for this. Links can be found on this page: https://github.com/facebookresearch/sam2  
+The location of those weights and the location of the DDColor & DeOldify shared folders can be provided to installation.py and this will create a settings.ini file that is sufficient to launch the application.
+If non-default hostnames/port numbers are being used for the Docker containers, settings.ini will have to be manually edited to reflect this.
+
+
+## Usage
+
+Open an image.  
+Click a colourisation button to open a colourisation dialog - the result will be saved as a new layer.  
+You can zoom in/out using the mouse wheel or the zoom control slider on the right of the window.  
+Left-click on an object in the image to create a pending selection.  
+Multiple masks will be generated, but the one with the highest confidence score will be shown first.  
+Use Ctrl+Mouse Wheel to cycle through the masks available.
+
+You can commit a pending selection by:
+* Pressing Enter
+* Clicking on an existing selection
+* Clicking elsewhere in the image (this will also initiate a new selection)
+
+You can cancel a pending selection by:
+* Pressing Escape
+* Right-clicking anywhere on the image
+
+When a pending selection is shown, it is possible to further refine the selection:
+* Use Shift+Left click to add a positive click point (i.e. include this area)
+* Use Shift+Right click to add a negative click point (i.e. exclude this area)
+
+Once a selection has been committed, it is possible to apply feathering. The feathering can be applied individually or globally.
+
+After creating one or more selections on a colourised layer, is it possible to create a new layer from those selections. This provides a way to extract parts of the scene that were colourised successfully.
+
+It is also possible to perform selections on the original black & white layer, and apply colourisation. The result will be a mask that contains only the areas you selected. This functionality is provided because colourising a selection within the image can sometimes lead to better results than colourising the entire image - use this to your advantage!
+
+In this case, the colourisation dialog will provide a slider which allows you to decide how much additional image context will be passed to the colourisation model. You may need to experiment to get the best results.  
+
+With the exception of the original layer, the layers can be re-ordered, enabled or disabled, and their opacity and saturation can be adjusted if desired.
+
+Hold "Show preview" to see how the end result will look, and use "Save" to save to disk.
+
+

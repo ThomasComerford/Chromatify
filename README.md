@@ -56,7 +56,7 @@ If non-default hostnames/port numbers are being used for the Docker containers, 
 Open an image.  
 Click a colourisation button to open a colourisation dialog - the result will be saved as a new layer.  
 You can zoom in/out using the mouse wheel or the zoom control slider on the right of the window.  
-Left-click on an object in the image to create a pending selection.  
+Right-click and drag to pan around the image. Left-click on an object in the image to create a pending selection.  
 Multiple masks will be generated, but the one with the highest confidence score will be shown first.  
 Use Ctrl+Mouse Wheel to cycle through the masks available.
 

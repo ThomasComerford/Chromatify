@@ -7,7 +7,29 @@ An image colourisation tool with powerful image segmentation abilities, enabling
 ## Prerequisites
 Chromatify is designed to delegate the job of colourising images to a colourisation model that is running in a Docker container. Currently it supports two of those - DDColor and DeOldify. A Dockerfile and controller script is provided for each of these and can be found in the assets/docker directory. Chromatify uses REST endpoints exposed by the controller scripts to communicate with the colouriser, and a shared directory is used for input and output files.
 
-Before building the Docker images, you will need to download pretrained weights for both of these and place them in a models subfolder at the same location as their respective Dockerfile.
+Before building the Docker images, you will need to download pretrained weights for both of these and place them in a models subfolder at the same location as their respective Dockerfile. When everything is in place you should have something like this:
+
+```text
+assets/
+└── docker/
+    ├── DDColor/
+    │   ├── Dockerfile
+    │   ├── requirements.txt
+    │   ├── code/
+    │   │   └── controller.py
+    │   └── models/
+    │       ├── cv_ddcolor_image-colorization/
+    │       └── ddcolor_artistic_model/
+    └── DeOldify/
+        ├── Dockerfile
+        ├── requirements.txt
+        ├── code/
+        │   └── controller.py
+        └── models/
+            ├── ColorizeArtistic_gen.pth
+            └── ColorizeStable_gen.pth
+```
+
 
 The DDColor image can be built, and a container started using the following command:
 
@@ -54,7 +76,13 @@ If non-default hostnames/port numbers are being used for the Docker containers, 
 
 ## Usage
 
-Open an image.  
+Ensure your Docker containers are running  
+Start the application with:  
+```bash
+python main.py
+```
+
+Open an image  
 Click a colourisation button to open a colourisation dialog - the result will be saved as a new layer.  
 You can zoom in/out using the mouse wheel or the zoom control slider on the right of the window.  
 Right-click and drag to pan around the image. Left-click on an object in the image to create a pending selection.  

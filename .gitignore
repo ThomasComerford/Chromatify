@@ -1,2 +1,6 @@
 __pycache__/
 Chromatify.log
+assets/docker/DeOldify/models/*
+!assets/docker/DeOldify/models/.model_files_go_here
+assets/docker/DDColor/models/*
+!assets/docker/DDColor/models/.model_files_go_here

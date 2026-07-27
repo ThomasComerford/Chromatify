@@ -43,15 +43,13 @@ def main():
 
     # Prompt the user for each setting value
     sam2_path = input("Enter SAM2 checkpoint filename: ").strip()
-    ddcolor_path = input("Enter DDColor shared directory path: ").strip()
-    deoldify_path = input("Enter DeOldify shared directory path: ").strip()
+    colouriser_path = input("Enter colouriser shared directory path: ").strip()
 
     # Write the configuration to the .ini file
     with open(ini_file_path, "w", encoding="utf-8") as configfile:
         configfile.write("[General]\n")
         configfile.write(f"segmentation_checkpoint_path={format_path(sam2_path)}\n")
-        configfile.write(f"ddcolor_shared_file_path={format_path(ddcolor_path)}\n")
-        configfile.write(f"deoldify_shared_file_path={format_path(deoldify_path)}\n")
+        configfile.write(f"colouriser_shared_file_path={format_path(colouriser_path)}\n")
 
     print(f"\nCreated 'settings.ini' in {target_dir}")
 

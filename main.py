@@ -518,14 +518,13 @@ class Chromatify(QMainWindow):
         for selection in self.selections:
             alpha = ACTIVE_SELECTION_MASK_ALPHA if selection == self.active_selection else EXISTING_SELECTION_MASK_ALPHA
             r, g, b = selection.overlay_colour
-            logger.debug(f"Mask for selection: {selection.generate_name()} - {r}, {g}, {b}, {alpha}")
+            #logger.debug(f"Mask for selection: {selection.generate_name()} - {r}, {g}, {b}, {alpha}")
             feathered = feather_mask(selection.mask, selection.feather_radius)
             mask_layers.append((feathered, (r, g, b, alpha)))
-
         # Render pending selections on top
         if self.pending_segmentation_result is not None:
             r, g, b, a = PENDING_SELECTION_MASK_COLOR
-            logger.debug(f"Mask for pending selection: {r}, {g}, {b}, {a}")
+            #logger.debug(f"Mask for pending selection: {r}, {g}, {b}, {a}")
             mask = self.pending_segmentation_result.masks[self.pending_segmentation_result.active_mask_index]
             mask_layers.append((mask, (r, g, b, a)))
 
@@ -953,8 +952,8 @@ class Chromatify(QMainWindow):
 
     def initialise_services(self):
         self.ddcolor_colouriser = DDColorColouriser(
-            input_file_path = self.settings.value("ddcolor_shared_file_path", "") + "/input/",
-            output_file_path = self.settings.value("ddcolor_shared_file_path", "") + "/output/",
+            input_file_path = self.settings.value("colouriser_shared_file_path", "") + "/ddcolor/input/",
+            output_file_path = self.settings.value("colouriser_shared_file_path", "") + "/ddcolor/output/",
             hostname=self.settings.value("ddcolor_host", "localhost"),
             port=int(self.settings.value("ddcolor_port", DEFAULT_DDCOLOR_PORT)),
         )
@@ -965,8 +964,8 @@ class Chromatify(QMainWindow):
             logger.info("DDColor Colouriser service is reachable.")
 
         self.deoldify_colouriser = DeOldifyColouriser(
-            input_file_path = self.settings.value("deoldify_shared_file_path", "") + "/input/",
-            output_file_path = self.settings.value("deoldify_shared_file_path", "") + "/output/",
+            input_file_path = self.settings.value("colouriser_shared_file_path", "") + "/deoldify/input/",
+            output_file_path = self.settings.value("colouriser_shared_file_path", "") + "/deoldify/output/",
             hostname=self.settings.value("deoldify_host", "localhost"),
             port=int(self.settings.value("deoldify_port", DEFAULT_DEOLDIFY_PORT)),
         )

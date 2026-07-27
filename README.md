@@ -5,9 +5,9 @@ An image colourisation tool with powerful image segmentation abilities, enabling
 
 
 ## Prerequisites
-Chromatify is designed to delegate the job of colourising images to a colourisation model that is running in a Docker container. Currently it supports two of those - DDColor and DeOldify.
+Chromatify is designed to delegate the job of colourising images to a colourisation model that is running in a Docker container. Currently it supports two of those - DDColor and DeOldify. A Dockerfile and controller script is provided for each of these and can be found in the assets/docker directory. Chromatify uses REST endpoints exposed by the controller scripts to communicate with the colouriser, and a shared directory is used for input and output files.
 
-You will need to download pretrained weights for both of these and place them in a models subfolder at the same location as their respective Dockerfile.
+Before building the Docker images, you will need to download pretrained weights for both of these and place them in a models subfolder at the same location as their respective Dockerfile.
 
 The DDColor image can be built, and a container started using the following command:
 
@@ -26,8 +26,9 @@ docker run -it --name DeOldify -p 5003:5003 --gpus all -v "<your shared folder>"
 ```
 
 Note that the port numbers in these commands correspond to each container's respective Dockerfile and controller.py script. These can be changed if needed, but you will have to manually edit Chromatify's .ini file (see below) to make it work.
-Also note that if you are using Docker Desktop, you may need to explicitly provision these shared folders in the Docker Desktop settings.
+Also note that if you are using Docker Desktop, you may need to explicitly provision this shared folder in the Docker Desktop settings.
 
+It's also worth noting that additional weights will be downloaded the first time these models run, so your first attempt at colourising an image may take longer.
 
 
 ## Installation
@@ -47,7 +48,7 @@ Chromatify is a PyQt6 application, and will load its configuration from a file i
 You can use the installation script (installation.py) to create this file for you before running the application.
 
 Chromatify uses Meta's Segment Anything Model 2 (SAM 2) for image segmentation. You will need to download suitable model weights for this. Links can be found on this page: https://github.com/facebookresearch/sam2  
-The location of those weights and the location of the DDColor & DeOldify shared folders can be provided to installation.py and this will create a settings.ini file that is sufficient to launch the application.
+The location of those weights and the location of the colouriser shared folder can be provided to installation.py and this will create a settings.ini file that is sufficient to launch the application.
 If non-default hostnames/port numbers are being used for the Docker containers, settings.ini will have to be manually edited to reflect this.
 
 
@@ -63,26 +64,26 @@ Use Ctrl+Mouse Wheel to cycle through the masks available.
 You can commit a pending selection by:
 * Pressing Enter
 * Clicking on an existing selection
-* Clicking elsewhere in the image (this will also initiate a new selection)
+* Clicking elsewhere in the image (this will also trigger a new selection)
 
 You can cancel a pending selection by:
 * Pressing Escape
 * Right-clicking anywhere on the image
 
 When a pending selection is shown, it is possible to further refine the selection:
-* Use Shift+Left click to add a positive click point (i.e. include this area)
-* Use Shift+Right click to add a negative click point (i.e. exclude this area)
+* Use Shift+Left-click to add a positive click point (i.e. include this area)
+* Use Shift+Right-click to add a negative click point (i.e. exclude this area)
 
 Once a selection has been committed, it is possible to apply feathering. The feathering can be applied individually or globally.
 
 After creating one or more selections on a colourised layer, is it possible to create a new layer from those selections. This provides a way to extract parts of the scene that were colourised successfully.
 
-It is also possible to perform selections on the original black & white layer, and apply colourisation. The result will be a mask that contains only the areas you selected. This functionality is provided because colourising a selection within the image can sometimes lead to better results than colourising the entire image - use this to your advantage!
+It is also possible to perform selections on the original black & white layer, and apply colourisation to a subset of the image. The result will be a mask that contains only the areas you selected. This functionality is provided because colourising a selection within the image can sometimes lead to better results than colourising the entire image - use this to your advantage!
 
 In this case, the colourisation dialog will provide a slider which allows you to decide how much additional image context will be passed to the colourisation model. You may need to experiment to get the best results.  
 
 With the exception of the original layer, the layers can be re-ordered, enabled or disabled, and their opacity and saturation can be adjusted if desired.
 
-Hold "Show preview" to see how the end result will look, and use "Save" to save to disk.
+Hold "Show preview" to see how the end result will look, and use "Save" to save to your work.
 
 

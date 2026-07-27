@@ -1,8 +1,8 @@
-# Use an NVIDIA CUDA base image compatible with your Torch cu116 build
 FROM nvidia/cuda:11.6.2-cudnn8-runtime-ubuntu20.04
 
 # Prevent interactive prompts during package installation
 ENV DEBIAN_FRONTEND=noninteractive
+ENV TZ=Europe/Dublin
 
 # Expose port 5003 for Flask
 EXPOSE 5003
@@ -44,10 +44,6 @@ COPY models /app/models
 
 # Copy controller
 COPY code/controller.py /app/controller.py
-
-
-# Set working directory
-#WORKDIR /app/DeOldify
 
 
 # Add the directory PYTHONPATH code can be imported

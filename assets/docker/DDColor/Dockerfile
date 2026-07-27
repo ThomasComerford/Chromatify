@@ -11,6 +11,7 @@ RUN ln -fs /usr/share/zoneinfo/$TZ /etc/localtime && echo $TZ > /etc/timezone
 # Install system dependencies
 RUN apt-get update && apt-get install -y \
     build-essential \
+    git \
     tzdata \
     && rm -rf /var/lib/apt/lists/*
 
@@ -18,13 +19,14 @@ RUN apt-get update && apt-get install -y \
 RUN python -m pip install -U pip
 
 
-
 # Install the application dependencies
 COPY requirements.txt .
 RUN python -m pip install --no-cache-dir -r requirements.txt
 
 
-COPY DDColor /app/DDColor
+# Clone DDColor repo
+RUN git clone https://github.com/piddnad/DDColor /app/DDColor
+
 
 # Install DDColor
 RUN pip install -e /app/DDColor --no-build-isolation
@@ -38,6 +40,9 @@ RUN pip uninstall numpy --yes
 RUN pip install numpy==1.24.3
 
 
+# Copy controller
+COPY code/controller.py /app/controller.py
+
 # Copy the models in
 COPY models models
 
@@ -45,6 +50,5 @@ COPY models models
 EXPOSE 5001
 
 # Run controller on startup
-CMD ["python", "/root/shared/code/controller.py"]
-
+CMD ["python", "/app/controller.py"]
 

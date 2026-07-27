@@ -1,23 +1,20 @@
 import time
+import logging
 
-#import fastai
+from pathlib import Path
+
+from flask import Flask, request, jsonify
+import torch
+
 from deoldify import device
 from deoldify.device_id import DeviceId
 
 
-# Set the device to GPU0 - must be done before importing deoldify.visualize !!
+# Set the device to GPU0 - must be done before importing deoldify.visualize!!
 device.set(device=DeviceId.GPU0)
 
 
 from deoldify.visualize import *
-
-
-import logging
-from flask import Flask, request, jsonify
-import torch
-#import cv2
-
-
 
 
 
@@ -29,8 +26,8 @@ artistic_colorizer = None
 
 
 MODEL_PATH = "/app/models"
-SOURCE_PATH = "/root/shared/input/"
-OUTPUT_PATH = "/root/shared/output/"
+SOURCE_PATH = "/root/shared/deoldify/input/"
+OUTPUT_PATH = "/root/shared/deoldify/output/"
 PORT_NUMBER = 5003
 
 
@@ -46,9 +43,7 @@ def colourise():
     # Get request data
     request_data = request.get_json()
     source_file = SOURCE_PATH + request_data.get("source_file")
-    model_name = request_data.get("model_name", "stable")
-    render_factor = request_data.get("render_factor", 35)
-    post_process = request_data.get("post_process", True)
+    model_name = request_data.get("model_name")
 
     if model_name is None:
         logger.error("Model name not provided in request")
@@ -56,7 +51,11 @@ def colourise():
     elif model_name not in ["stable", "artistic"]:
         logger.error(f"Invalid model name: {model_name}")
         return jsonify({"error": f"Invalid model name: {model_name}"}), 400
-    
+
+    render_factor = request_data.get("render_factor", 35)
+    post_process = request_data.get("post_process", True)
+
+
     colouriser = build_colorizer(artistic=(model_name == "artistic"))
 
     logger.info(f"Starting colorization for {source_file} using {model_name} model with render factor {render_factor} and post_process={post_process}")
@@ -95,12 +94,20 @@ def build_colorizer(artistic=True):
         return stable_colorizer
 
 
-
 if __name__ == "__main__":
 
+    # Create required directories, if necessary
+    Path(SOURCE_PATH).mkdir(parents=True, exist_ok=True)
+    Path(OUTPUT_PATH).mkdir(parents=True, exist_ok=True)
+
     # Set up logging
-    logger = logging.getLogger(__name__)
-    logging.basicConfig(filename="controller.log", level=logging.INFO, format="%(asctime)s - %(levelname)s : %(message)s")
+    logger = logging.getLogger("controller")
+    logger.setLevel(logging.INFO)
+    log_file = "/root/shared/deoldify/controller.log"
+    file_handler = logging.FileHandler(log_file)
+    file_handler.setFormatter(logging.Formatter("%(asctime)s - %(levelname)s : %(message)s"))
+    logger.addHandler(file_handler)
+
 
     if torch.cuda.is_available():
         logger.info("CUDA is available - using GPU")

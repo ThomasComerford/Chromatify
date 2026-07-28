@@ -14,8 +14,10 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from model.zoom_model import ZoomModel
 from services.deoldify_colouriser import DeOldifyColouriser
 from ui.colourisation_panel import ColourisationPanel
+from ui.zoom_control_widget import ZoomControlWidget
 
 logger = getLogger("Chromatify")
 
@@ -61,6 +63,16 @@ class DeoldifyPanel(ColourisationPanel):
         controls_widget = QWidget()
         controls_widget.setFixedWidth(200)
         controls_widget.setLayout(controls_layout)
+
+
+        # Set up zoom model and widget
+        self.zoom_model = ZoomModel()
+        self.zoom_control_widget = ZoomControlWidget(self.zoom_model)
+        self.zoom_control_widget.set_enabled(True)
+        controls_layout.addWidget(self.zoom_control_widget)
+        self._image_view.set_zoom_model(self.zoom_model)
+        self.zoom_model.reset()
+
 
         controls_layout.addWidget(QLabel("Model"))
         self.model_dropdown = QComboBox()
@@ -165,7 +177,9 @@ class DeoldifyPanel(ColourisationPanel):
 
         if result is not None:
             self.image_view.set_pixmap(result)
-            self.image_view.fit_image()
+            self.zoom_model.reset()
+            self.zoom_model.set_image_size(result.width(), result.height())
+            self.zoom_model.set_viewport_size(self.image_view.viewport().width(), self.image_view.viewport().height())
             self.save_button.setEnabled(True)
             self.last_result_pixmap = result
         else:

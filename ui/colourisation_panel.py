@@ -22,6 +22,7 @@ class ColourisationPanel(QDialog):
         self.context_calculator = None
         self.current_context_percent = 0
         self.last_context_percent = 0
+        self.zoom_model = None
 
         if selection is not None:
             selection_rect = self._build_selection_rect(selection)
@@ -100,12 +101,23 @@ class ColourisationPanel(QDialog):
         if self.context_calculator is not None:
             self.current_context_percent = value
             self.image_view.set_pixmap(self._get_pixmap())
-            self.image_view.fit_image()
+            if self.zoom_model is None:
+                self.image_view.fit_image()
+            else:
+                self.zoom_model.reset()
+                self.zoom_model.set_image_size(self._get_pixmap().width(), self._get_pixmap().height())
+                self.zoom_model.set_viewport_size(self.image_view.viewport().width(), self.image_view.viewport().height())
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
-        self.image_view.fit_image()
+        if self.zoom_model is None:
+            self.image_view.fit_image()
+        else:
+            self.zoom_model.reset()
+            self.zoom_model.set_image_size(self._get_pixmap().width(), self._get_pixmap().height())
+            self.zoom_model.set_viewport_size(self.image_view.viewport().width(), self.image_view.viewport().height())
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
-        self.image_view.fit_image()
+        if self.zoom_model is None:
+            self.image_view.fit_image()

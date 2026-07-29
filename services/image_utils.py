@@ -3,7 +3,7 @@ from logging import getLogger
 import numpy as np
 from PIL import Image, ImageFilter
 from PIL.ImageQt import ImageQt
-from PyQt6.QtCore import QPoint, Qt, QPointF
+from PyQt6.QtCore import QPoint, Qt, QPointF, QRectF
 from PyQt6.QtGui import QColor, QPainter, QPixmap
 
 
@@ -214,4 +214,72 @@ def feather_mask(mask: np.ndarray, radius: int) -> np.ndarray:
     blurred = grayscale_image.filter(ImageFilter.GaussianBlur(radius))
     # Convert and return
     return np.array(blurred, dtype=np.uint8)
+
+
+def build_mask_from_rect(rect: QRectF, pixmap: QPixmap) -> np.ndarray:
+    """
+    Build mask for a rectangle selection
+    """
+    mask = np.zeros((pixmap.height(), pixmap.width()), dtype=np.bool_)
+    mask[int(rect.y()):int(rect.y() + rect.height()), int(rect.x()):int(rect.x() + rect.width())] = True
+    return mask
+
+
+def build_color_corrected_pixmap_mask(pixmap: QPixmap, selection_mask: np.ndarray, reference_mask: np.ndarray) -> QPixmap:
+    """
+    image: pixmap to be corrected
+    mask: Mask of the region to be modified
+    reference_mask: Binary mask of the 'correctly colored' patch selected by user
+    """
+
+    # Convert the pixmap to LAB channels
+    l_channel, a_channel, b_channel = Image.fromqpixmap(pixmap).convert("RGB").convert("LAB").split()
+    l_channel = np.array(l_channel, dtype=np.uint8)
+    a_channel = np.array(a_channel, dtype=np.uint8)
+    b_channel = np.array(b_channel, dtype=np.uint8)
+
+    # Extract the user-selected sample patch
+    #x_min, y_min, x_max, y_max = calculate_mask_bounding_box_coords(reference_mask)
+    sample_a = a_channel[reference_mask]
+    sample_b = b_channel[reference_mask]
+
+    # Calculate the average color of the target sample
+    target_a_mean = np.mean(sample_a)
+    target_b_mean = np.mean(sample_b)
+
+    # Calculate the current average color of the region to be changed
+    selection_mask_indices = selection_mask.astype(np.bool_)
+    reference_indices = reference_mask.astype(np.bool_)
+    target_indices = selection_mask_indices
+
+    # Find the indices of the pixels to be corrected
+    mean_indices = (selection_mask >= 255) & ~reference_indices
+    if not np.any(mean_indices):
+        mean_indices = selection_mask_indices & ~reference_indices
+    if not np.any(mean_indices):
+        mean_indices = selection_mask_indices
+
+    # Calculate the current average
+    current_a_mean = np.mean(a_channel[mean_indices])
+    current_b_mean = np.mean(b_channel[mean_indices])
+
+    # Compute color offsets (shifts)
+    delta_a = target_a_mean - current_a_mean
+    delta_b = target_b_mean - current_b_mean
+
+    # Adjust the chrominance channels for the entire mask
+    weight = selection_mask.astype(np.float32) / 255.0
+    a_channel = a_channel.astype(np.float32)
+    b_channel = b_channel.astype(np.float32)
+    a_channel[target_indices] += delta_a * weight[target_indices]
+    b_channel[target_indices] += delta_b * weight[target_indices]
+
+    # Clip values to valid ranges
+    a_channel = np.clip(a_channel, 0, 255).astype(np.uint8)
+    b_channel = np.clip(b_channel, 0, 255).astype(np.uint8)
+
+    # Merge back and convert to RGB
+    merged = Image.merge("LAB", (Image.fromarray(l_channel), Image.fromarray(a_channel), Image.fromarray(b_channel)))
+    return pil_to_qpixmap(merged.convert("RGB"))
+
 

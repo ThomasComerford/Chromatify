@@ -2,7 +2,7 @@ import numpy as np
 from PyQt6.QtCore import QPointF, Qt
 from PyQt6.QtWidgets import QListWidget, QListWidgetItem
 
-from services.image_utils import calculate_mask_bounding_box_size
+from services.image_utils import calculate_mask_bounding_box_coords, calculate_mask_bounding_box_size
 from services.colour_pool import ColourPool
 
 
@@ -70,7 +70,8 @@ class SelectionListEntry:
         score: float,
         source_mask_index: int,
         source_mask_count: int,
-        overlay_colour: tuple[int, int, int]
+        overlay_colour: tuple[int, int, int],
+        reference_selection: bool = False
         ):
         self.id = id
         self.mask = mask
@@ -80,6 +81,7 @@ class SelectionListEntry:
         self.overlay_colour = overlay_colour
         self.list_item = None
         self.feather_radius = 0
+        self.reference_selection = reference_selection
 
     @classmethod
     def from_segmentation_result(cls, segmentation_result: Sam2SegmentationResult, id: int):
@@ -89,6 +91,18 @@ class SelectionListEntry:
             score = segmentation_result.scores[segmentation_result.active_mask_index],
             source_mask_index = segmentation_result.active_mask_index,
             source_mask_count = len(segmentation_result.masks),
+            overlay_colour = ColourPool.get_colour()
+        )
+
+    @classmethod
+    def from_rect(cls, mask: np.ndarray, id: int):
+        return cls(
+            id = id,
+            mask = mask,
+            score = 0.0,
+            source_mask_index = 0,
+            source_mask_count = 0,
+            reference_selection = True,
             overlay_colour = ColourPool.get_colour()
         )
 
@@ -107,5 +121,11 @@ class SelectionListEntry:
         self.list_item.setText(self.generate_name())
 
     def generate_name(self) -> str:
-        return f"Mask #{self.id:02d}: {self.source_mask_index + 1}/{self.source_mask_count} - score: {self.score:.2f} - feather: {self.feather_radius:2}px"
+        if self.reference_selection:
+            x_min, y_min, x_max, y_max = calculate_mask_bounding_box_coords(self.mask)
+            width = x_max - x_min + 1
+            height = y_max - y_min + 1
+            return f"Reference selection [{width} x {height} px] - feather: None"
+        else:
+            return f"Mask #{self.id:02d}: {self.source_mask_index + 1}/{self.source_mask_count} - score: {self.score:.2f} - feather: {self.feather_radius:2}px"
 

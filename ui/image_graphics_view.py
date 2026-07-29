@@ -1,7 +1,12 @@
 import numpy as np
-from PyQt6.QtCore import QPoint, QPointF, Qt, pyqtSignal
-from PyQt6.QtGui import QImage, QPainter, QPixmap
-from PyQt6.QtWidgets import QGraphicsPixmapItem, QGraphicsScene, QGraphicsView
+from PyQt6.QtCore import QPoint, QPointF, QRectF, Qt, pyqtSignal
+from PyQt6.QtGui import QBrush, QColor, QImage, QMouseEvent, QPainter, QPen, QPixmap
+from PyQt6.QtWidgets import (
+    QGraphicsPixmapItem,
+    QGraphicsRectItem,
+    QGraphicsScene,
+    QGraphicsView,
+)
 
 from model.zoom_model import ZoomModel
 from services.image_utils import render_overlaid_masks_as_rgba
@@ -12,6 +17,8 @@ MOVE_THRESHOLD_PIXELS = 4
 class ImageGraphicsView(QGraphicsView):
     image_clicked = pyqtSignal(QPointF, Qt.MouseButton, Qt.KeyboardModifier)
     mask_change_requested = pyqtSignal(int)
+    rect_selection_done = pyqtSignal(QRectF)
+
     def __init__(self, parent=None):
         super().__init__(parent)
 
@@ -21,6 +28,13 @@ class ImageGraphicsView(QGraphicsView):
         self.setScene(self._scene)
         self._zoom_model: ZoomModel | None = None
         self._mask_overlay_item = None
+
+        # Rectangular selections
+        self._rect_selection_active = False
+        self._rect_selection_start_pos = QPointF(0, 0)
+        self._rect_selection_current = QPointF(0, 0)
+        self._rect_selection_item = None
+
 
         # Configure view
         self.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -41,6 +55,8 @@ class ImageGraphicsView(QGraphicsView):
         self._pixmap_item.setShapeMode(QGraphicsPixmapItem.ShapeMode.BoundingRectShape)
         self._scene.setSceneRect(self._pixmap_item.boundingRect())
         self._mask_overlay_item = None
+        self._rect_selection_item = None
+        self._rect_selection_active = False
 
 
     def set_zoom_model(self, zoom_model: ZoomModel):
@@ -103,26 +119,46 @@ class ImageGraphicsView(QGraphicsView):
             event.accept()
             return
 
-        # Map mouse position to scene position
-        scene_pos = self.mapToScene(event.position().toPoint())
-        # Map scene position to item position
-        item_pos = self._pixmap_item.mapFromScene(scene_pos)
-        # Check if item position is within pixmap item
+        item_pos, clamped_pos = self._get_clamped_mouse_position(event)
         if self._pixmap_item.contains(item_pos):
-            self.image_clicked.emit(item_pos, event.button(), event.modifiers())
+            if self._left_click_with_ctrl(event):
+                self._rect_selection_active = True
+                self._rect_selection_start_pos = clamped_pos
+                self._rect_selection_current = self._rect_selection_start_pos
+                self._rect_selection_item = self._add_rect_selection_item(
+                    self._scene, QRectF(self._rect_selection_start_pos, 
+                    self._rect_selection_start_pos)
+                    )
+                self._rect_selection_item.setZValue(2)
+                event.accept()
+                return
+            else:
+                self.image_clicked.emit(item_pos, event.button(), event.modifiers())
 
     def mouseReleaseEvent(self, event) -> None:
         if event.button() == Qt.MouseButton.RightButton and self._panning:
             was_click = not self._pan_moved
             self._panning = False
             if was_click and self._pixmap_item is not None:
-                # Mapt coordinates and emit event
+                # Map coordinates and emit event
                 scene_pos = self.mapToScene(event.position().toPoint())
                 item_pos = self._pixmap_item.mapFromScene(scene_pos)
                 if self._pixmap_item.contains(item_pos):
                     self.image_clicked.emit(item_pos, event.button(), event.modifiers())
             event.accept()
             return
+
+        if event.button() == Qt.MouseButton.LeftButton and self._rect_selection_active:
+            item_pos, clamped_pos = self._get_clamped_mouse_position(event)
+            move_distance = (clamped_pos - self._rect_selection_start_pos).manhattanLength()
+            self._rect_selection_active = False
+            self._scene.removeItem(self._rect_selection_item)
+            self._rect_selection_item = None
+            if move_distance > MOVE_THRESHOLD_PIXELS:
+                self.rect_selection_done.emit(QRectF(self._rect_selection_start_pos, self._rect_selection_current).normalized())
+            event.accept()
+            return
+
 
     def mouseMoveEvent(self, event) -> None:
         # On if panning is active
@@ -138,6 +174,18 @@ class ImageGraphicsView(QGraphicsView):
                 self.verticalScrollBar().setValue(self.verticalScrollBar().value() - delta.y())
             event.accept()
             return
+
+        if self._rect_selection_active:
+            _, clamped_pos = self._get_clamped_mouse_position(event)
+            move_distance = (clamped_pos - self._rect_selection_start_pos).manhattanLength()
+            if move_distance > MOVE_THRESHOLD_PIXELS:
+                self._rect_selection_current = clamped_pos
+                self._rect_selection_item.setRect(
+                    QRectF(self._rect_selection_start_pos, self._rect_selection_current).normalized()
+                    )
+                event.accept()
+                return
+
         super().mouseMoveEvent(event)
 
     def wheelEvent(self, event) -> None:
@@ -174,6 +222,29 @@ class ImageGraphicsView(QGraphicsView):
             return True
         return False
 
+    def _left_click_with_ctrl(self, event) -> bool:
+        if event.button() == Qt.MouseButton.LeftButton and event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            return True
+        return False
+
+    def _get_clamped_mouse_position(self, event: QMouseEvent) -> tuple[QPointF, QPointF]:
+        # Map mouse position to scene position
+        scene_pos = self.mapToScene(event.position().toPoint())
+        # Map scene position to item position
+        item_pos = self._pixmap_item.mapFromScene(scene_pos)
+        return item_pos, self._clamp_to_pixmap(item_pos, self._pixmap_item.pixmap())
+
+    def _clamp_to_pixmap(self, point: QPointF, pixmap: QPixmap) -> QPointF:
+        return QPointF(
+            max(0.0, min(point.x(), float(pixmap.width() - 1))),
+            max(0.0, min(point.y(), float(pixmap.height() - 1))),
+        )
+
+    def _add_rect_selection_item(self, scene: QGraphicsScene, rect: QRectF) -> QGraphicsRectItem:
+        pen = QPen(Qt.GlobalColor.white)
+        pen.setStyle(Qt.PenStyle.DashLine)
+        brush = QBrush(QColor(255, 255, 255, 40))
+        return scene.addRect(rect, pen, brush)
 
     @property
     def pixmap_item(self) -> QGraphicsPixmapItem | None:

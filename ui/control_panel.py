@@ -39,6 +39,7 @@ class ControlPanel(QWidget):
     move_layer_down_requested = pyqtSignal(QTreeWidgetItem)
     colourise_with_ddcolor_requested = pyqtSignal()
     colourise_with_deoldify_requested = pyqtSignal()
+    colour_correction_requested = pyqtSignal()
     layer_list_item_clicked = pyqtSignal(QTreeWidgetItem)
     delete_layer_list_item_requested = pyqtSignal(QTreeWidgetItem)
     selection_list_item_clicked = pyqtSignal(QListWidgetItem)
@@ -139,7 +140,7 @@ class ControlPanel(QWidget):
         selections_button_layout = QHBoxLayout()
 
         # Add button for create new layer from selection
-        self.create_layer_from_selections_button = QPushButton("New layer from selections")
+        self.create_layer_from_selections_button = QPushButton("Create layer")
         self.create_layer_from_selections_button.clicked.connect(self.create_layer_from_selections_requested.emit)
         self.create_layer_from_selections_button.setEnabled(False)
         selections_button_layout.addWidget(self.create_layer_from_selections_button)
@@ -155,22 +156,28 @@ class ControlPanel(QWidget):
 
 
         # Add group for colourisation controls
-        colourisation_group = QGroupBox("Colourisation")
-        colourisation_group.setLayout(QHBoxLayout())
+        colour_group = QGroupBox("Colour")
+        colour_buttons_layout = QHBoxLayout()
 
         # Add button for Colourise with DDColor
-        self.colourise_ddcolor_button = QPushButton("Colourise with DDColor")
+        self.colourise_ddcolor_button = QPushButton("DDColor")
         self.colourise_ddcolor_button.setEnabled(False)
         self.colourise_ddcolor_button.clicked.connect(self.colourise_with_ddcolor_requested.emit)
-        colourisation_group.layout().addWidget(self.colourise_ddcolor_button)
+        colour_buttons_layout.addWidget(self.colourise_ddcolor_button)
 
         # Add button for Colourise with DeOldify
-        self.colourise_deoldify_button = QPushButton("Colourise with DeOldify")
+        self.colourise_deoldify_button = QPushButton("DeOldify")
         self.colourise_deoldify_button.setEnabled(False)
         self.colourise_deoldify_button.clicked.connect(self.colourise_with_deoldify_requested.emit)
-        colourisation_group.layout().addWidget(self.colourise_deoldify_button)
+        colour_buttons_layout.addWidget(self.colourise_deoldify_button)
 
-        layout.addWidget(colourisation_group)
+        self.colour_correction_button = QPushButton("Colour correction")
+        self.colour_correction_button.setEnabled(False)
+        self.colour_correction_button.clicked.connect(self.colour_correction_requested.emit)
+        colour_buttons_layout.addWidget(self.colour_correction_button)
+
+        colour_group.setLayout(colour_buttons_layout)
+        layout.addWidget(colour_group)
 
         # Add group for layers
         layers_group = QGroupBox("Layers")

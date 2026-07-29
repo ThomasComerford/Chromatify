@@ -4,7 +4,16 @@ import sys
 
 import numpy as np
 import torch
-from PyQt6.QtCore import QPoint, QPointF, QSettings, QSize, QStandardPaths, Qt, QThread
+from PyQt6.QtCore import (
+    QPoint,
+    QPointF,
+    QRectF,
+    QSettings,
+    QSize,
+    QStandardPaths,
+    Qt,
+    QThread,
+)
 from PyQt6.QtGui import QIcon, QKeySequence, QPainter, QPixmap, QShortcut
 from PyQt6.QtWidgets import (
     QApplication,
@@ -25,6 +34,8 @@ from services.image_utils import (
     EXISTING_SELECTION_MASK_ALPHA,
     PENDING_SELECTION_MASK_COLOR,
     apply_mask_as_alpha,
+    build_color_corrected_pixmap_mask,
+    build_mask_from_rect,
     feather_mask,
 )
 from ui.ddcolor_panel import DDColorPanel
@@ -32,7 +43,6 @@ from ui.deoldify_panel import DeoldifyPanel
 from ui.image_editor import ImageEditor
 from workers.model_load_worker import ModelLoadWorker
 from workers.segmentation_worker import SegmentationWorker
-
 
 logging.basicConfig(
     level=logging.DEBUG,
@@ -104,6 +114,7 @@ class Chromatify(QMainWindow):
         self.image_editor.control_panel.open_requested.connect(self._on_open_image)
         self.image_editor.control_panel.save_requested.connect(self._on_save_image)
         self.image_editor.main_view.image_clicked.connect(self._on_image_clicked)
+        self.image_editor.main_view.rect_selection_done.connect(self._on_rect_selection_done)
         self.image_editor.main_view.mask_change_requested.connect(self._on_mask_change_requested)
 
         # Selections
@@ -124,6 +135,7 @@ class Chromatify(QMainWindow):
         self.image_editor.control_panel.opacity_value_changed.connect(self._on_layer_opacity_value_changed)
         self.image_editor.control_panel.colourise_with_ddcolor_requested.connect(self._on_colourise_with_ddcolor)
         self.image_editor.control_panel.colourise_with_deoldify_requested.connect(self._on_colourise_with_deoldify)
+        self.image_editor.control_panel.colour_correction_requested.connect(self._on_colour_correction_requested)
 
         # Need to have checkpoint configured
         if not self.settings.contains("segmentation_checkpoint_path"):
@@ -146,6 +158,8 @@ class Chromatify(QMainWindow):
         self.selections = []
         self.active_selection: SelectionListEntry | None = None
         self.pending_segmentation_result: Sam2SegmentationResult | None = None
+
+        self.colour_correction_layer_count = 0
 
         # Load SAM2 segmentation model
         if self.segmentation_checkpoint_path:
@@ -194,6 +208,7 @@ class Chromatify(QMainWindow):
 
         # Initialize selection variables
         self.pending_segmentation_result = None
+        self.colour_correction_layer_count = 0
 
         # Clear contents of selections list
         self._clear_current_selections()
@@ -531,6 +546,56 @@ class Chromatify(QMainWindow):
         self.image_editor.main_view.set_mask_overlays(mask_layers)
 
 
+    def _on_rect_selection_done(self, rect: QRectF):
+        # Ignore on original layer or mask layers
+        if not self.current_layer.can_create_layer_from_selections():
+            return
+
+        # Create a new selection from the rect
+        mask = build_mask_from_rect(rect, self.current_layer.pixmap)
+
+        existing_reference_selection = None
+        for selection in self.selections:
+            if selection.reference_selection:
+                existing_reference_selection = selection
+                break
+
+        if existing_reference_selection is not None:
+            # Existing reference selection - update the mask
+            existing_reference_selection.mask = mask
+            existing_reference_selection.refresh_name()
+            logger.info("Updated reference selection")
+            self.active_selection = existing_reference_selection
+        else:
+            # New reference selection - add a new selection
+            next_selection_id = len(self.selections) + 1
+            new_selection = SelectionListEntry.from_rect(mask, next_selection_id)
+            self.selections.append(new_selection)
+
+            # Add to list in control panel
+            new_selection.add_to_list(self.image_editor.control_panel.selections_list)
+            logger.info(f"New reference selection: {new_selection.generate_name()}")
+            self.active_selection = new_selection
+
+        cp = self.image_editor.control_panel
+
+        if self.active_selection is not None and self.active_selection.list_item is not None:
+            cp.selections_list.setCurrentItem(self.active_selection.list_item)
+
+        cp.delete_selection_button.setEnabled(True)
+        cp.create_layer_from_selections_button.setEnabled(False)
+        cp.feather_label.setEnabled(False)
+        cp.feather_slider.setEnabled(False)
+        cp.global_label.setEnabled(False)
+        cp.global_checkbox.setEnabled(False)
+
+        # If there's at least one other selection, enable the colour correction button
+        if len(self.selections) > 1:
+            cp.colour_correction_button.setEnabled(True)
+
+        # Refresh mask overlays
+        self._refresh_mask_overlays()
+
 
     # ------------------------------------------------------------------------------------------------
     # Selection management
@@ -600,6 +665,7 @@ class Chromatify(QMainWindow):
         cp.feather_slider.setValue(0)
         cp.global_label.setEnabled(False)
         cp.global_checkbox.setEnabled(False)
+        cp.colour_correction_button.setEnabled(self._colour_correction_possible())
 
     def _update_selections_ui_item_selected(self, allow_layer_creation: bool) -> None:
         cp = self.image_editor.control_panel
@@ -607,12 +673,15 @@ class Chromatify(QMainWindow):
         if self.active_selection is not None and self.active_selection.list_item is not None:
             cp.selections_list.setCurrentItem(self.active_selection.list_item)
 
+        is_normal_selection = self.active_selection is not None and not self.active_selection.reference_selection
+
         cp.delete_selection_button.setEnabled(True)
-        cp.create_layer_from_selections_button.setEnabled(allow_layer_creation)
-        cp.feather_label.setEnabled(True)
-        cp.feather_slider.setEnabled(True)
-        cp.global_label.setEnabled(True)
-        cp.global_checkbox.setEnabled(True)
+        cp.create_layer_from_selections_button.setEnabled(allow_layer_creation and is_normal_selection)
+        cp.feather_label.setEnabled(is_normal_selection)
+        cp.feather_slider.setEnabled(is_normal_selection)
+        cp.global_label.setEnabled(is_normal_selection)
+        cp.global_checkbox.setEnabled(is_normal_selection)
+        cp.colour_correction_button.setEnabled(self._colour_correction_possible())
 
         cp.feather_slider.blockSignals(True)
         try:
@@ -627,7 +696,7 @@ class Chromatify(QMainWindow):
             return
 
         if self.image_editor.control_panel.global_checkbox.isChecked():
-            for selection in self.selections:
+            for selection in [s for s in self.selections if not s.reference_selection]:
                 selection.feather_radius = value
                 selection.refresh_name()
         else:
@@ -640,7 +709,7 @@ class Chromatify(QMainWindow):
     def _on_global_checkbox_toggled(self, value: bool):
         if value and self.selections is not None:
             # Global got enabled - need to update
-            for selection in self.selections:
+            for selection in [s for s in self.selections if not s.reference_selection]:
                 selection.feather_radius = self.image_editor.control_panel.feather_slider.value()
                 selection.refresh_name()
 
@@ -937,6 +1006,59 @@ class Chromatify(QMainWindow):
         self.deoldify_panel.exec()
         self.deoldify_panel = None
 
+    def _on_colour_correction_requested(self):
+        # Find the reference selection
+        ref_selection = None
+        for selection in self.selections:
+            if selection.reference_selection:
+                ref_selection = selection
+                break
+
+        if ref_selection is None:
+            return
+
+        # Build the new mask
+        new_mask = self._build_selection_mask()
+
+        if new_mask is None or not np.any(new_mask):
+            logger.error("Empty mask for colour correction")
+            return
+
+        # Apply the colour correction
+        corrected_pixmap = build_color_corrected_pixmap_mask(self.current_layer.pixmap, new_mask, ref_selection.mask)
+
+        # Apply the mask, with feathering
+        corrected_masked_pixmap = apply_mask_as_alpha(corrected_pixmap, new_mask)
+
+        # Add the new layer
+        self.colour_correction_layer_count += 1
+        new_layer = ImageLayer(
+                f"{self.current_layer.name} - color correction #{self.colour_correction_layer_count:02d}",
+                corrected_masked_pixmap,
+                ImageLayerType.COLOURISED_LAYER_SELECTION
+            )
+        self.image_layers.append(new_layer)
+        self.current_layer = new_layer
+
+        # Update UI
+        self._rebuild_layer_tree()
+        self._clear_current_selections()
+        self.image_editor.control_panel.layer_tree.setCurrentItem(self.current_layer.tree_item)
+        self.image_editor.control_panel.colour_correction_button.setEnabled(False)
+        self.display_current_layer()
+
+
+
+    def _colour_correction_possible(self) -> bool:
+        if self.selections is None or len(self.selections) < 2:
+            return False
+
+        for selection in self.selections:
+            if not selection.reference_selection:
+                return True
+        return False
+
+
     def _build_selection_mask(self) -> np.ndarray | None:
         if not self.selections:
             return None
@@ -946,6 +1068,8 @@ class Chromatify(QMainWindow):
 
         # Combine all selections into a single mask
         for selection in self.selections:
+            if selection.reference_selection:
+                continue
             feathered = feather_mask(selection.mask, selection.feather_radius)
             selection_mask = np.maximum(selection_mask, feathered)
         return selection_mask

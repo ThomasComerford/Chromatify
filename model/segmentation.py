@@ -125,7 +125,7 @@ class SelectionListEntry:
             x_min, y_min, x_max, y_max = calculate_mask_bounding_box_coords(self.mask)
             width = x_max - x_min + 1
             height = y_max - y_min + 1
-            return f"Reference selection [{width} x {height} px] - feather: None"
+            return f"Reference selection [{width} x {height} px]"
         else:
             return f"Mask #{self.id:02d}: {self.source_mask_index + 1}/{self.source_mask_count} - score: {self.score:.2f} - feather: {self.feather_radius:2}px"
 

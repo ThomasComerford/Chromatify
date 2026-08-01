@@ -39,7 +39,6 @@ class DDColorPanel(ColourisationPanel):
         self.settings = settings
         self.image_path = image_path
         self.ddcolor_colouriser = ddcolor_colouriser
-        self.last_result_pixmap = None
 
         self.setWindowTitle("DDColor")
 
@@ -57,9 +56,8 @@ class DDColorPanel(ColourisationPanel):
         controls.setSpacing(8)
 
         controls_widget = QWidget()
-        controls_widget.setFixedWidth(200)
+        controls_widget.setFixedWidth(260)
         controls_widget.setLayout(controls)
-
 
         # Set up zoom model and widget
         self.zoom_model = ZoomModel()
@@ -69,11 +67,12 @@ class DDColorPanel(ColourisationPanel):
         self._image_view.set_zoom_model(self.zoom_model)
         self.zoom_model.reset()
 
-
-        controls.addWidget(QLabel("Model"))
+        model_layout = QHBoxLayout()
+        model_layout.addWidget(QLabel("Model"))
         self.model_dropdown = QComboBox()
         self.model_dropdown.addItems(["modelscope", "artistic"])
-        controls.addWidget(self.model_dropdown)
+        model_layout.addWidget(self.model_dropdown, stretch=1)
+        controls.addLayout(model_layout)
 
         self.colourise_button = QPushButton("Colourise")
         self.save_button = QPushButton("Save")
@@ -96,14 +95,16 @@ class DDColorPanel(ColourisationPanel):
             self.context_slider.valueChanged.connect(self._on_context_slider_changed)
             controls.addWidget(self.context_slider)
 
-        controls.addStretch()
-
         self.save_button.setEnabled(False)
         self.colourise_button.clicked.connect(self._on_colourise_image)
         self.save_button.clicked.connect(self._on_save_new_layer)
         self.cancel_button.clicked.connect(self.close)
 
+        controls.addWidget(self.adjustment_controls_widget)
+        controls.addStretch()
+
         layout.addWidget(controls_widget)
+
 
     def closeEvent(self, event: QCloseEvent) -> None:
         self.settings.setValue("ddcolor_size", self.size())
@@ -123,11 +124,12 @@ class DDColorPanel(ColourisationPanel):
             return
         self.last_context_percent = value
         self.save_button.setEnabled(False)
+        self.adjustment_controls_widget.set_enabled(False)
         super()._on_context_slider_changed(value)
         self.context_slider_label.setText(f"Additional context: {self.current_context_percent}%")
 
     def _on_colourise_image(self) -> None:
-        if self._get_pixmap() is None:
+        if self.get_pixmap() is None:
             return
 
         self.colourise_button.setEnabled(False)
@@ -145,7 +147,7 @@ class DDColorPanel(ColourisationPanel):
         logger.info("Calling DDColor Colouriser service to colourise image")
 
         try:
-            result = self.ddcolor_colouriser.colourise(self._get_pixmap(), self.model_dropdown.currentText(), scale_image, background)
+            result = self.ddcolor_colouriser.colourise(self.get_pixmap(), self.model_dropdown.currentText(), scale_image, background)
         except Exception as e:
             logger.error(f"Failed to colourise image: {e}")
             QMessageBox.warning(self, "Failed to colourise image", str(e))
@@ -155,12 +157,10 @@ class DDColorPanel(ColourisationPanel):
         self.colourise_button.setEnabled(True)
 
         if result:
-            self.image_view.set_pixmap(result)
-            self.zoom_model.reset()
-            self.zoom_model.set_image_size(result.width(), result.height())
-            self.zoom_model.set_viewport_size(self.image_view.viewport().width(), self.image_view.viewport().height())
+            self.set_colourised_pixmap(result)
+            self.image_view.set_pixmap(self.get_colourised_pixmap())
             self.save_button.setEnabled(True)
-            self.last_result_pixmap = result
+            self.adjustment_controls_widget.set_enabled(True)
         else:
             QMessageBox.warning(self, "Colourisation Failed", "Failed to colourise image.")
 

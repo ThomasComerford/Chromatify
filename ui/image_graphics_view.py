@@ -35,7 +35,6 @@ class ImageGraphicsView(QGraphicsView):
         self._rect_selection_current = QPointF(0, 0)
         self._rect_selection_item = None
 
-
         # Configure view
         self.setRenderHint(QPainter.RenderHint.Antialiasing)
         self.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
@@ -47,17 +46,25 @@ class ImageGraphicsView(QGraphicsView):
         self._pan_start_pos = QPoint(0, 0)
         self.setDragMode(QGraphicsView.DragMode.NoDrag)
 
+    def set_pixmap(self, pixmap: QPixmap) -> None:
+        if self._pixmap_item is None:
+            self._pixmap_item = self._scene.addPixmap(pixmap)
+            # Have to use BoundingRectShape here to ensure the entire pixmap is visible. Selection will change the zoom behaviour otherwise
+            self._pixmap_item.setShapeMode(QGraphicsPixmapItem.ShapeMode.BoundingRectShape)
+        else:
+            self._pixmap_item.setPixmap(pixmap)
 
-    def set_pixmap(self, pixmap: QPixmap):
-        self._scene.clear()
-        self._pixmap_item = self._scene.addPixmap(pixmap)
-        # Have to use BoundingRectShape here to ensure the entire pixmap is visible. Selection will change the zoom behaviour otherwise
-        self._pixmap_item.setShapeMode(QGraphicsPixmapItem.ShapeMode.BoundingRectShape)
         self._scene.setSceneRect(self._pixmap_item.boundingRect())
-        self._mask_overlay_item = None
-        self._rect_selection_item = None
+
+        # Clear overlays that clear() used to remove for free
+        self.clear_mask_overlays()
+        if self._rect_selection_item is not None:
+            self._scene.removeItem(self._rect_selection_item)
+            self._rect_selection_item = None
         self._rect_selection_active = False
 
+        if self._zoom_model is not None:
+            self._apply_zoom(self._zoom_model.effective_scale())
 
     def set_zoom_model(self, zoom_model: ZoomModel):
         self._zoom_model = zoom_model

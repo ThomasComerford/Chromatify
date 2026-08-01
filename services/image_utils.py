@@ -4,7 +4,8 @@ import numpy as np
 from PIL import Image, ImageFilter
 from PIL.ImageQt import ImageQt
 from PyQt6.QtCore import QPoint, Qt, QPointF, QRectF
-from PyQt6.QtGui import QColor, QPainter, QPixmap
+from PyQt6.QtGui import QColor, QPainter, QPixmap, QIcon
+from PyQt6.QtWidgets import QLabel
 
 
 logger = getLogger("Chromatify")
@@ -282,4 +283,10 @@ def build_color_corrected_pixmap_mask(pixmap: QPixmap, selection_mask: np.ndarra
     merged = Image.merge("LAB", (Image.fromarray(l_channel), Image.fromarray(a_channel), Image.fromarray(b_channel)))
     return pil_to_qpixmap(merged.convert("RGB"))
 
-
+def icon_to_label(icon: QIcon, size: int = 16) -> QLabel:
+    # Build QLabel from an icon
+    label = QLabel()
+    label.setPixmap(icon.pixmap(size, size))
+    label.setFixedSize(size, size)
+    label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    return label

@@ -55,7 +55,6 @@ class ZoomModel(QObject):
         if self._image_size is None or self._viewport_size is None:
             return 1.0
 
-        # Calculate the fit scale
         image_w, image_h = self._image_size
         view_w, view_h = self._viewport_size
 
@@ -65,7 +64,7 @@ class ZoomModel(QObject):
 
         # Return minimum of the width and height ratios
         result = min(view_w / image_w, view_h / image_h)
-        logger.debug(f"Fit scale: {result}")
+        #logger.debug(f"Fit scale: {result}")
         return result
 
     def _should_start_at_fit(self) -> bool:

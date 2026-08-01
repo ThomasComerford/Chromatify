@@ -41,7 +41,6 @@ class DeoldifyPanel(ColourisationPanel):
         self.image_path = image_path
         self.deoldify_colouriser = deoldify_colouriser
 
-        self.last_result_pixmap = None
         self.render_factor = render_factor
 
         self.setWindowTitle("DeOldify")
@@ -61,7 +60,7 @@ class DeoldifyPanel(ColourisationPanel):
 
         # Need a widget here to control the width
         controls_widget = QWidget()
-        controls_widget.setFixedWidth(200)
+        controls_widget.setFixedWidth(260)
         controls_widget.setLayout(controls_layout)
 
 
@@ -73,12 +72,12 @@ class DeoldifyPanel(ColourisationPanel):
         self._image_view.set_zoom_model(self.zoom_model)
         self.zoom_model.reset()
 
-
-        controls_layout.addWidget(QLabel("Model"))
+        model_layout = QHBoxLayout()
+        model_layout.addWidget(QLabel("Model"))
         self.model_dropdown = QComboBox()
         self.model_dropdown.addItems(["Stable", "Artistic"])
-        controls_layout.addWidget(self.model_dropdown)
-
+        model_layout.addWidget(self.model_dropdown, stretch=1)
+        controls_layout.addLayout(model_layout)
 
         self.render_factor_label = QLabel(f"Render Factor: {self.render_factor}")
         controls_layout.addWidget(self.render_factor_label)
@@ -120,6 +119,7 @@ class DeoldifyPanel(ColourisationPanel):
             self.context_slider.valueChanged.connect(self._on_context_slider_changed)
             controls_layout.addWidget(self.context_slider)
 
+        controls_layout.addWidget(self.adjustment_controls_widget)
         controls_layout.addStretch()
         layout.addWidget(controls_widget)
 
@@ -150,11 +150,12 @@ class DeoldifyPanel(ColourisationPanel):
             return
         self.last_context_percent = value
         self.save_button.setEnabled(False)
+        self.adjustment_controls_widget.set_enabled(False)
         super()._on_context_slider_changed(value)
         self.context_slider_label.setText(f"Additional context: {self.current_context_percent}%")
 
     def _on_colourise_image(self, post_process: bool = True) -> None:
-        if self._get_pixmap() is None:
+        if self.get_pixmap() is None:
             return
 
         self.colourise_button.setEnabled(False)
@@ -163,7 +164,7 @@ class DeoldifyPanel(ColourisationPanel):
 
         try:
             result = self.deoldify_colouriser.colourise(
-                self._get_pixmap(), 
+                self.get_pixmap(), 
                 self.model_dropdown.currentText().lower(), 
                 render_factor=self.render_factor, 
                 post_process=post_process)
@@ -176,12 +177,10 @@ class DeoldifyPanel(ColourisationPanel):
         self.colourise_button.setEnabled(True)
 
         if result is not None:
-            self.image_view.set_pixmap(result)
-            self.zoom_model.reset()
-            self.zoom_model.set_image_size(result.width(), result.height())
-            self.zoom_model.set_viewport_size(self.image_view.viewport().width(), self.image_view.viewport().height())
+            self.set_colourised_pixmap(result)
+            self.image_view.set_pixmap(self.get_colourised_pixmap())
             self.save_button.setEnabled(True)
-            self.last_result_pixmap = result
+            self.adjustment_controls_widget.set_enabled(True)
         else:
             logger.error("Failed to colourise image")
 

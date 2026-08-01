@@ -22,9 +22,9 @@ from PyQt6.QtWidgets import (
 )
 
 from model.zoom_model import ZoomModel
+from services.image_utils import icon_to_label
 from ui.resettable_slider import ResettableSlider
 from ui.zoom_control_widget import ZoomControlWidget
-
 
 FEATHER_SCALE_FACTOR = 200
 FEATHER_MIN_IMAGE_SIZE = 300
@@ -246,7 +246,7 @@ class ControlPanel(QWidget):
         layers_group.layout().addWidget(self.layer_tree)
 
         # Saturation and opacity sliders
-        self.saturation_label = self._icon_to_label(QIcon("assets/icons/saturation.png"))
+        self.saturation_label = icon_to_label(QIcon("assets/icons/saturation.png"))
         self.saturation_label.setToolTip("Saturation")
         self.saturation_label.setEnabled(False)
 
@@ -259,7 +259,7 @@ class ControlPanel(QWidget):
         self.saturation_slider.setEnabled(False)
         self.saturation_slider.valueChanged.connect(self.saturation_value_changed.emit)
 
-        self.opacity_label = self._icon_to_label(QIcon("assets/icons/opacity.png"))
+        self.opacity_label = icon_to_label(QIcon("assets/icons/opacity.png"))
         self.opacity_label.setToolTip("Opacity")
         self.opacity_label.setEnabled(False)
 
@@ -341,14 +341,6 @@ class ControlPanel(QWidget):
             )
         finally:
             self._fitting_thumbnail = False
-
-    def _icon_to_label(self, icon: QIcon, size: int = 16) -> QLabel:
-        # Build QLabel from an icon
-        label = QLabel()
-        label.setPixmap(icon.pixmap(size, size))
-        label.setFixedSize(size, size)
-        label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        return label
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

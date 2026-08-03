@@ -29,5 +29,3 @@ class Colouriser:
             self.available = False
 
         return self.available
-
-

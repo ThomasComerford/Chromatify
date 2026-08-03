@@ -225,14 +225,10 @@ class ImageGraphicsView(QGraphicsView):
             self._zoom_model.set_viewport_size(vp.width(), vp.height())
 
     def _right_click_no_shift(self, event) -> bool:
-        if event.button() == Qt.MouseButton.RightButton and not (event.modifiers() & Qt.KeyboardModifier.ShiftModifier):
-            return True
-        return False
+        return event.button() == Qt.MouseButton.RightButton and not (event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
 
     def _left_click_with_ctrl(self, event) -> bool:
-        if event.button() == Qt.MouseButton.LeftButton and event.modifiers() & Qt.KeyboardModifier.ControlModifier:
-            return True
-        return False
+        return event.button() == Qt.MouseButton.LeftButton and event.modifiers() & Qt.KeyboardModifier.ControlModifier
 
     def _get_clamped_mouse_position(self, event: QMouseEvent) -> tuple[QPointF, QPointF]:
         # Map mouse position to scene position

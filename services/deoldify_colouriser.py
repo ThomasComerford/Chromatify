@@ -9,13 +9,12 @@ from services.colouriser import Colouriser
 
 logger = getLogger("Chromatify")
 
-TIMEOUT = 30
+TIMEOUT = 60
 
 
 class DeOldifyColouriser(Colouriser):
     def __init__(self, input_file_path: str, output_file_path: str,hostname: str = "localhost", port: int = 5003):
         super().__init__("DeOldify", input_file_path, output_file_path, hostname, port)
-
 
     def colourise(self, pixmap: QPixmap, model_name: str, render_factor: int, post_process: bool = True) -> QPixmap:
 
@@ -29,15 +28,14 @@ class DeOldifyColouriser(Colouriser):
         if os.path.exists(output_file):
             os.remove(output_file)
 
-
         if not self.call_colourise_endpoint("deoldify.png", model_name, render_factor, post_process):
-            raise Exception(f"Failed to colourise image with {self.name}")
+            raise RuntimeError(f"Failed to colourise image with {self.name}")
 
         # Wait for the output file to be created, or some time limit passes
         start_time = time.time()
         while not os.path.exists(output_file):
             if time.time() - start_time > TIMEOUT:
-                raise Exception("Timeout waiting for output file")
+                raise RuntimeError("Timeout waiting for output file")
             time.sleep(0.1)
 
         # Load the result
@@ -55,4 +53,3 @@ class DeOldifyColouriser(Colouriser):
             "post_process": post_process,
         })
         return response.status_code == 200
-

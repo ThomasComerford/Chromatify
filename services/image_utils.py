@@ -3,19 +3,16 @@ from logging import getLogger
 import numpy as np
 from PIL import Image, ImageFilter
 from PIL.ImageQt import ImageQt
-from PyQt6.QtCore import QPoint, Qt, QPointF, QRectF
-from PyQt6.QtGui import QColor, QPainter, QPixmap, QIcon
+from PyQt6.QtCore import QPoint, QPointF, QRectF, Qt
+from PyQt6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PyQt6.QtWidgets import QLabel
 
-
 logger = getLogger("Chromatify")
-
 
 
 EXISTING_SELECTION_MASK_ALPHA = 64
 ACTIVE_SELECTION_MASK_ALPHA = 128
 PENDING_SELECTION_MASK_COLOR = (0, 255, 0, 128)
-
 
 
 def calculate_mask_bounding_box_coords(mask: np.ndarray) -> tuple[int, int, int, int] | None:
@@ -282,6 +279,7 @@ def build_color_corrected_pixmap_mask(pixmap: QPixmap, selection_mask: np.ndarra
     # Merge back and convert to RGB
     merged = Image.merge("LAB", (Image.fromarray(l_channel), Image.fromarray(a_channel), Image.fromarray(b_channel)))
     return pil_to_qpixmap(merged.convert("RGB"))
+
 
 def icon_to_label(icon: QIcon, size: int = 16) -> QLabel:
     # Build QLabel from an icon

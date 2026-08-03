@@ -3,7 +3,6 @@ import math
 from PyQt6.QtCore import QRect
 from PyQt6.QtGui import QPixmap
 
-
 DEFAULT_CONTEXT_PERCENT = 20
 MAX_CONTEXT_PERCENT = 60
 

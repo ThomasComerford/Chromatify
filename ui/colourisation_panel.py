@@ -2,24 +2,28 @@ import logging
 
 import numpy as np
 from PIL import Image, ImageEnhance
-from PyQt6.QtCore import QRect, Qt
+from PyQt6.QtCore import QRect, Qt, QThread, QTimer
 from PyQt6.QtGui import QPainter, QPixmap
 from PyQt6.QtWidgets import QDialog
 
 from model.image_layer import ImageLayer, ImageLayerType
+from model.job_state import JobState, JobStatusEnum
 from services.context_calculator import ImageContextCalculator
 from services.image_utils import (
     apply_mask_as_alpha,
     calculate_mask_bounding_box_coords,
     pil_to_qpixmap,
 )
+from services.status_server import job_status_store
 from ui.adjustment_controls_widget import (
     DEFAULT_CONTRAST_VALUE,
     DEFAULT_SATURATION_VALUE,
     DEFAULT_TINT_VALUE,
     AdjustmentControlsWidget,
 )
+from ui.busy_overlay import BusyOverlay
 from ui.image_graphics_view import ImageGraphicsView
+from workers.colourise_worker import ColouriseWorker
 
 logger = logging.getLogger("Chromatify")
 
@@ -37,6 +41,11 @@ class ColourisationPanel(QDialog):
         self.current_context_percent = 0
         self.last_context_percent = 0
         self.zoom_model = None
+        self.busy_overlay = BusyOverlay(self)
+        self._job_state: JobState | None = None
+        self._colourise_thread: QThread | None = None
+        self._colourise_worker: ColouriseWorker | None = None
+        self._status_timer: QTimer | None = None
 
         self.adjustment_controls_widget = AdjustmentControlsWidget()
         self.adjustment_controls_widget.adjustment_changed.connect(self._on_adjustment_changed)
@@ -102,6 +111,10 @@ class ColourisationPanel(QDialog):
     def image_view(self) -> ImageGraphicsView:
         return self._image_view
 
+    @property
+    def job_state(self):
+        return self._job_state
+
     def _build_selection_rect(self, selection: np.ndarray) -> QRect:
         coords = calculate_mask_bounding_box_coords(selection)
         if coords is None:
@@ -122,6 +135,13 @@ class ColourisationPanel(QDialog):
 
     def set_colourised_pixmap(self, pixmap: QPixmap) -> None:
         self.colourised_pixmap = pixmap
+
+    def update_job_state(self):
+        self._job_state = job_status_store.get()
+
+    def reset_job_state(self):
+        job_status_store.update(status=JobStatusEnum.PENDING, progress=0, message=None, start_time=None, end_time=None)
+        self.update_job_state()
 
     def _get_adjustments(self) -> dict | None:
         return self.adjustment_controls_widget.get_adjustment_values()

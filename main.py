@@ -1,6 +1,7 @@
 import logging
 import os
 import sys
+from threading import Thread
 
 import numpy as np
 import torch
@@ -38,6 +39,7 @@ from services.image_utils import (
     build_mask_from_rect,
     feather_mask,
 )
+from services.status_server import status_app
 from ui.ddcolor_panel import DDColorPanel
 from ui.deoldify_panel import DeoldifyPanel
 from ui.image_editor import ImageEditor
@@ -69,6 +71,12 @@ class Chromatify(QMainWindow):
         self.settings = QSettings(settings_filename, QSettings.Format.IniFormat)
 
         logger.setLevel(self.settings.value("log_level", logging.getLevelName(logging.INFO)))
+
+        # Start status server
+        server_port = self.settings.value("status_server_port", 5000)
+        self._start_status_server(port=int(server_port))
+        logger.info(f"Status server started on port {server_port}")
+
 
         # Load window geometry and position
         geometry = self.settings.value("geometry", QSize(1200, 800))
@@ -684,12 +692,8 @@ class Chromatify(QMainWindow):
         cp.colour_correction_button.setEnabled(self._colour_correction_possible())
 
         cp.feather_slider.blockSignals(True)
-        try:
-            cp.feather_slider.setValue(self.active_selection.feather_radius)
-        except Exception as e:
-            logger.error(f"Failed to set feather slider value: {e}")
-        finally:
-            cp.feather_slider.blockSignals(False)
+        cp.feather_slider.setValue(self.active_selection.feather_radius)
+        cp.feather_slider.blockSignals(False)
 
     def _on_feather_value_changed(self, value: int):
         if self.active_selection is None:
@@ -1120,6 +1124,15 @@ class Chromatify(QMainWindow):
         self.settings.setValue("log_level", logging.getLevelName(logger.level))
 
         super().closeEvent(event)
+
+    def _start_status_server(self, host: str = "0.0.0.0", port: int = 5000):
+        Thread(
+            target=lambda: status_app.run(
+                host=host, port=int(port), debug=False, use_reloader=False
+            ),
+            daemon=True,
+            name="status-flask",
+        ).start()
 
 
 if __name__ == "__main__":

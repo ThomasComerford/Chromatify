@@ -1,25 +1,24 @@
-import requests
-import time
 import os
-
-from services.image_utils import letterbox_pixmap, merge_pixmap_l_with_ab
-from services.colouriser import Colouriser
-from PyQt6.QtGui import QPixmap, QColor
-from PyQt6.QtCore import Qt
-
+import time
 from logging import getLogger
+
+import requests
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QColor, QPixmap
+
+from services.colouriser import Colouriser
+from services.image_utils import letterbox_pixmap, merge_pixmap_l_with_ab
 
 logger = getLogger("Chromatify")
 
 IMAGE_WIDTH = 512
 IMAGE_HEIGHT = 512
-TIMEOUT = 30
+TIMEOUT = 60
 
 
 class DDColorColouriser(Colouriser):
     def __init__(self, input_file_path: str, output_file_path: str,hostname: str = "localhost", port: int = 5001):
         super().__init__("DDColor", input_file_path, output_file_path, hostname, port)
-
 
     def colourise(self, pixmap: QPixmap, model_name: str, scale_image: bool = True, background: QColor | Qt.GlobalColor = Qt.GlobalColor.black) -> QPixmap:
         input_file = self.input_file_path + "ddcolor.png"
@@ -39,13 +38,13 @@ class DDColorColouriser(Colouriser):
             os.remove(output_file)
 
         if not self.call_colourise_endpoint("ddcolor.png", "ddcolor.png", model_name):
-            raise Exception(f"Failed to colourise image with {self.name}")
+            raise RuntimeError(f"Failed to colourise image with {self.name}")
 
         # Wait for the output file to be created, or some time limit passes
         start_time = time.time()
         while not os.path.exists(output_file):
             if time.time() - start_time > TIMEOUT:
-                raise Exception("Timeout waiting for output file")
+                raise RuntimeError("Timeout waiting for output file")
             time.sleep(0.1)
 
         colour_pixmap = QPixmap(output_file)
@@ -61,4 +60,3 @@ class DDColorColouriser(Colouriser):
             "model_name": model_name
         })
         return response.status_code == 200
-

@@ -1,7 +1,7 @@
 from logging import getLogger
 
 import numpy as np
-from PyQt6.QtCore import QPoint, QSettings, QSize, Qt
+from PyQt6.QtCore import QPoint, QSettings, QSize, Qt, QThread, QTimer
 from PyQt6.QtGui import QCloseEvent, QPixmap
 from PyQt6.QtWidgets import (
     QApplication,
@@ -17,8 +17,10 @@ from PyQt6.QtWidgets import (
 
 from model.zoom_model import ZoomModel
 from services.ddcolor_colouriser import DDColorColouriser
+from services.status_server import job_status_store
 from ui.colourisation_panel import ColourisationPanel
 from ui.zoom_control_widget import ZoomControlWidget
+from workers.colourise_worker import ColouriseWorker
 
 logger = getLogger("Chromatify")
 
@@ -102,9 +104,7 @@ class DDColorPanel(ColourisationPanel):
 
         controls.addWidget(self.adjustment_controls_widget)
         controls.addStretch()
-
         layout.addWidget(controls_widget)
-
 
     def closeEvent(self, event: QCloseEvent) -> None:
         self.settings.setValue("ddcolor_size", self.size())
@@ -146,21 +146,76 @@ class DDColorPanel(ColourisationPanel):
 
         logger.info("Calling DDColor Colouriser service to colourise image")
 
-        try:
-            result = self.ddcolor_colouriser.colourise(self.get_pixmap(), self.model_dropdown.currentText(), scale_image, background)
-        except Exception as e:
-            logger.error(f"Failed to colourise image: {e}")
-            QMessageBox.warning(self, "Failed to colourise image", str(e))
-            self.colourise_button.setEnabled(True)
-            return
+        # Enable busy overlay
+        self.busy_overlay.set_busy(True, "Colourising image…")
 
+        # Reset job state
+        self.reset_job_state()
+
+        # Set up colourise worker and thread
+        self._colourise_thread = QThread()
+        self._colourise_worker = ColouriseWorker(
+            self.ddcolor_colouriser, 
+            self.get_pixmap(), 
+            model_name=self.model_dropdown.currentText().lower(),
+            scale_image=scale_image, 
+            background=background)
+
+        # Move worker to thread
+        self._colourise_worker.moveToThread(self._colourise_thread)
+
+        # Connect worker signals to slots
+        self._colourise_thread.started.connect(self._colourise_worker.run)
+        self._colourise_thread.finished.connect(self._colourise_thread.deleteLater)
+        self._colourise_thread.finished.connect(self._on_colourise_thread_finished)
+
+        self._colourise_worker.colourise_done.connect(self._on_colourise_done)
+        self._colourise_worker.finished.connect(self._colourise_thread.quit)
+        self._colourise_worker.finished.connect(self._colourise_worker.deleteLater)
+
+        self._colourise_worker.failed.connect(self._on_colourise_failed)
+        self._colourise_worker.failed.connect(self._colourise_thread.quit)
+        self._colourise_worker.failed.connect(self._colourise_worker.deleteLater)
+
+        # Create timer to poll job status
+        self._status_timer = QTimer(self)
+        self._status_timer.timeout.connect(self._on_poll_job_status)
+        self._status_timer.start(200)
+
+        # Start the colourise thread
+        self._colourise_thread.start()
+
+    def _on_poll_job_status(self):
+        state = job_status_store.get()
+        if state.message:
+            self.busy_overlay.set_busy(True, state.message)
+        # later: if you add determinate progress to BusyOverlay:
+        # self.image_view.set_progress(state.progress)
+
+    def _on_colourise_done(self, result):
+        self._status_timer.stop()
+        self.busy_overlay.set_busy(False)
         self.colourise_button.setEnabled(True)
 
-        if result:
+        if result is not None:
             self.set_colourised_pixmap(result)
             self.image_view.set_pixmap(self.get_colourised_pixmap())
             self.save_button.setEnabled(True)
             self.adjustment_controls_widget.set_enabled(True)
         else:
+            logger.error("Failed to colourise image")
             QMessageBox.warning(self, "Colourisation Failed", "Failed to colourise image.")
 
+    def _on_colourise_thread_finished(self):
+        self._colourise_thread = None
+        self._colourise_worker = None
+        self._status_timer.stop()
+        self.busy_overlay.set_busy(False)
+        self.colourise_button.setEnabled(True)
+
+    def _on_colourise_failed(self, message: str):
+        self._status_timer.stop()
+        self.busy_overlay.set_busy(False)
+        self.colourise_button.setEnabled(True)
+        logger.error(f"Failed to colourise image: {message}")
+        QMessageBox.warning(self, "Failed to colourise image", message)

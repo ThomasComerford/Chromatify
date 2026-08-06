@@ -4,7 +4,6 @@ import numpy as np
 from PyQt6.QtCore import QPoint, QSettings, QSize, Qt, QThread, QTimer
 from PyQt6.QtGui import QCloseEvent, QPixmap
 from PyQt6.QtWidgets import (
-    QApplication,
     QComboBox,
     QHBoxLayout,
     QLabel,
@@ -134,16 +133,6 @@ class DDColorPanel(ColourisationPanel):
 
         self.colourise_button.setEnabled(False)
 
-        # if Shift is held, do not scale the image
-        scale_image = (Qt.KeyboardModifier.ShiftModifier not in QApplication.keyboardModifiers())
-        logger.debug(f"Scale image: {scale_image}")
-
-        # if Control is held, use white background
-        background = Qt.GlobalColor.black
-        if Qt.KeyboardModifier.ControlModifier in QApplication.keyboardModifiers():
-            background = Qt.GlobalColor.white
-        logger.debug(f"Background colour: {background}")
-
         logger.info("Calling DDColor Colouriser service to colourise image")
 
         # Enable busy overlay
@@ -157,9 +146,7 @@ class DDColorPanel(ColourisationPanel):
         self._colourise_worker = ColouriseWorker(
             self.ddcolor_colouriser, 
             self.get_pixmap(), 
-            model_name=self.model_dropdown.currentText().lower(),
-            scale_image=scale_image, 
-            background=background)
+            model_name=self.model_dropdown.currentText().lower())
 
         # Move worker to thread
         self._colourise_worker.moveToThread(self._colourise_thread)

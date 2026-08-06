@@ -1,4 +1,3 @@
-import requests
 from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtGui import QPixmap
 

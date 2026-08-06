@@ -3,8 +3,8 @@ from logging import getLogger
 import numpy as np
 from PIL import Image, ImageFilter
 from PIL.ImageQt import ImageQt
-from PyQt6.QtCore import QPoint, QPointF, QRectF, Qt
-from PyQt6.QtGui import QColor, QIcon, QPainter, QPixmap
+from PyQt6.QtCore import QPointF, QRectF, Qt
+from PyQt6.QtGui import QIcon, QPixmap
 from PyQt6.QtWidgets import QLabel
 
 logger = getLogger("Chromatify")
@@ -52,91 +52,6 @@ def pil_to_qpixmap(image: Image.Image) -> QPixmap:
     """
     qimage = ImageQt(image.convert("RGB"))
     return QPixmap.fromImage(qimage.copy())
-
-
-def letterbox_content_rect(
-    pixmap: QPixmap,
-    canvas_width: int,
-    canvas_height: int,
-) -> tuple[int, int, int, int, QPixmap]:
-    """
-    Return x, y, width, height of the image content inside a letterboxed canvas.
-    """
-    # Scale the pixmap to the given canvas dimensions
-    scaled = pixmap.scaled(
-        canvas_width,
-        canvas_height,
-        Qt.AspectRatioMode.KeepAspectRatio,
-        Qt.TransformationMode.SmoothTransformation,
-    )
-
-    # Calculate the x and y offsets to center the scaled pixmap in the canvas
-    x = (canvas_width - scaled.width()) // 2
-    y = (canvas_height - scaled.height()) // 2
-    return x, y, scaled.width(), scaled.height(), scaled
-
-
-def letterbox_pixmap(
-    pixmap: QPixmap,
-    width: int,
-    height: int,
-    background: QColor | Qt.GlobalColor = Qt.GlobalColor.black,
-) -> QPixmap:
-    """
-    Letterbox a pixmap to a given width and height.
-    """
-
-    # Create blank canvas, and fill background
-    canvas = QPixmap(width, height)
-    canvas.fill(background)
-
-    if pixmap.isNull() or width <= 0 or height <= 0:
-        return canvas
-
-    # Determine coordinates and dimensions, and scale pixmap
-    x, y, content_width, content_height, scaled_pixmap = letterbox_content_rect(pixmap, width, height)
-
-    painter = QPainter(canvas)
-    painter.drawPixmap(QPoint(x, y), scaled_pixmap)
-    painter.end()
-    return canvas
-
-
-def merge_pixmap_l_with_ab(luminance_pixmap: QPixmap, colour_pixmap: QPixmap) -> QPixmap:
-    """
-    Build an RGB image using L from one pixmap and a,b from another.
-    """
-    # Convert the pixmaps to LAB images
-    l_image = Image.fromqpixmap(luminance_pixmap).convert("RGB").convert("LAB")
-    ab_image = Image.fromqpixmap(colour_pixmap).convert("RGB").convert("LAB")
-
-    # Break them out into channels
-    l_channel, _, _ = l_image.split()
-    _, a_channel, b_channel = ab_image.split()
-
-    # Get the content rect of the luminance pixmap
-    x, y, content_width, content_height, _ = letterbox_content_rect(
-        luminance_pixmap,
-        colour_pixmap.width(),
-        colour_pixmap.height(),
-    )
-
-    logger.debug(f"Content rect: {x}, {y}, {content_width}, {content_height}")
-
-    # Crop the a and b channels to the content rect
-    crop_rect = (x, y, x + content_width, y + content_height)
-    a_cropped = a_channel.crop(crop_rect)
-    b_cropped = b_channel.crop(crop_rect)
-
-    # Resize the a and b channels to match the size of the luminance channel
-    target_size = l_image.size
-    a_resized = a_cropped.resize(target_size, Image.Resampling.LANCZOS)
-    b_resized = b_cropped.resize(target_size, Image.Resampling.LANCZOS)
-
-    logger.debug(f"Merging LAB images: {l_channel.size}, {a_resized.size}, {b_resized.size}")
-    merged = Image.merge("LAB", (l_channel, a_resized, b_resized))
-
-    return pil_to_qpixmap(merged.convert("RGB"))
 
 
 def apply_mask_as_alpha(pixmap: QPixmap, mask: np.ndarray) -> QPixmap:

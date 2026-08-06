@@ -9,7 +9,7 @@ from services.colouriser import Colouriser
 
 logger = getLogger("Chromatify")
 
-TIMEOUT = 60
+TIMEOUT = 20
 
 
 class DeOldifyColouriser(Colouriser):

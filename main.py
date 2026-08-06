@@ -459,9 +459,11 @@ class Chromatify(QMainWindow):
         # Add to list in control panel
         new_selection.add_to_list(self.image_editor.control_panel.selections_list)
 
-        # Nothing is currently selected - clear selection in control panel
-        self.active_selection = None
-        self._update_selections_ui_none_selected()
+        # Switch to the new selection
+        self.active_selection = new_selection
+        self._update_selections_ui_item_selected(
+            self.current_layer is not None and self.current_layer.can_create_layer_from_selections()
+        )
 
         self._clear_pending_segmentation_result()
 

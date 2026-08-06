@@ -202,8 +202,8 @@ class Chromatify(QMainWindow):
         self.image_layers = [new_layer]
         self.current_layer = new_layer
 
-        # Initialize layer list by calling _rebuild_layer_tree
-        self._rebuild_layer_tree()
+        # Initialize layer list by calling rebuild_layer_tree
+        self.rebuild_layer_tree()
 
         # Reset segmenter so the next click re-embeds the new image
         if self.segmenter is not None:
@@ -736,7 +736,7 @@ class Chromatify(QMainWindow):
                 self.current_layer = layer
                 break
 
-        self._update_layer_effect_controls()
+        self.update_layer_effect_controls()
         self._clear_current_selections()
         self.display_current_layer()
 
@@ -776,7 +776,7 @@ class Chromatify(QMainWindow):
         self.current_layer = new_layer
 
         # Rebuild layer tree
-        self._rebuild_layer_tree()
+        self.rebuild_layer_tree()
 
         # Reset selection list and UI controls
         self._clear_current_selections()
@@ -804,7 +804,7 @@ class Chromatify(QMainWindow):
                 break
 
         # Rebuild layer tree
-        self._rebuild_layer_tree()
+        self.rebuild_layer_tree()
 
         # Select current layer, then update main view and thumbnail
         self.image_editor.control_panel.layer_tree.setCurrentItem(self.current_layer.tree_item)
@@ -827,7 +827,7 @@ class Chromatify(QMainWindow):
         self.image_layers.insert(current_index - 1, self.image_layers.pop(current_index))
 
         # Update UI
-        self._rebuild_layer_tree()
+        self.rebuild_layer_tree()
         self._update_control_panel_buttons()
 
     def _on_move_layer_down_requested(self, item: QTreeWidgetItem):
@@ -844,12 +844,12 @@ class Chromatify(QMainWindow):
         self.image_layers.insert(current_index + 1, self.image_layers.pop(current_index))
 
         # Rebuild layer tree
-        self._rebuild_layer_tree()
+        self.rebuild_layer_tree()
 
         # Update UI buttons
         self._update_control_panel_buttons()
 
-    def _rebuild_layer_tree(self) -> None:
+    def rebuild_layer_tree(self) -> None:
         tree = self.image_editor.control_panel.layer_tree
         selected_layer = self.current_layer
 
@@ -872,7 +872,7 @@ class Chromatify(QMainWindow):
         finally:
             tree.blockSignals(False)
 
-    def _update_layer_effect_controls(self):
+    def update_layer_effect_controls(self):
         if self.current_layer is None or self.current_layer.tree_item is None:
             return
 
@@ -1045,7 +1045,7 @@ class Chromatify(QMainWindow):
         self.current_layer = new_layer
 
         # Update UI
-        self._rebuild_layer_tree()
+        self.rebuild_layer_tree()
         self._clear_current_selections()
         self.image_editor.control_panel.layer_tree.setCurrentItem(self.current_layer.tree_item)
         self.image_editor.control_panel.colour_correction_button.setEnabled(False)

@@ -96,7 +96,8 @@ class ColourisationPanel(QDialog):
         self.parent.current_layer = layer
 
         # Add new image layer to layer tree
-        self.parent._rebuild_layer_tree()
+        self.parent.rebuild_layer_tree()
+        self.parent.update_layer_effect_controls()
 
         # Select the new layer in the layer tree
         self.parent.image_editor.control_panel.layer_tree.setCurrentItem(layer.tree_item)

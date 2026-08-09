@@ -152,11 +152,10 @@ def build_color_corrected_pixmap_mask(pixmap: QPixmap, selection_mask: np.ndarra
     b_channel = np.array(b_channel, dtype=np.uint8)
 
     # Extract the user-selected sample patch
-    #x_min, y_min, x_max, y_max = calculate_mask_bounding_box_coords(reference_mask)
     sample_a = a_channel[reference_mask]
     sample_b = b_channel[reference_mask]
 
-    # Calculate the average color of the target sample
+    # Calculate the average color of the reference sample
     target_a_mean = np.mean(sample_a)
     target_b_mean = np.mean(sample_b)
 

@@ -128,16 +128,20 @@ class DDColorPanel(ColourisationPanel):
         self.context_slider_label.setText(f"Additional context: {self.current_context_percent}%")
 
     def _on_colourise_image(self) -> None:
-        if self.get_pixmap() is None:
+        if self.pixmap is None or self.pixmap.isNull():
             return
 
         self.colourise_button.setEnabled(False)
-
         logger.info("Calling DDColor Colouriser service to colourise image")
 
         # Enable busy overlay
         self.busy_overlay.set_busy(True, "Colourising image…")
+        self.busy_overlay.repaint()
 
+        # Defer the bulk of the work so that busy overlay appears immediately
+        QTimer.singleShot(0, lambda: self._start_colourisation())
+
+    def _start_colourisation(self) -> None:
         # Reset job state
         self.reset_job_state()
 

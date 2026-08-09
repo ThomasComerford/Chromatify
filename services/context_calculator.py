@@ -63,8 +63,8 @@ class ImageContextCalculator:
         percent = self._clamp_percent(percent)
 
         # Calculate the padding on each side
-        pad_x = int(round(self._selection.width() * percent / 100.0))
-        pad_y = int(round(self._selection.height() * percent / 100.0))
+        pad_x = round(self._selection.width() * percent / 100.0)
+        pad_y = round(self._selection.height() * percent / 100.0)
 
         # Calculate the expanded rectangle
         left =   self._selection.left()   - min(pad_x, self._left_available)

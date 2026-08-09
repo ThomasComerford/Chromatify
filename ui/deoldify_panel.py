@@ -240,8 +240,10 @@ class DeoldifyPanel(ColourisationPanel):
         self.context_slider_label.setText(f"Additional context: {self.current_context_percent}%")
 
     def _on_colourise_image(self, post_process: bool = True) -> None:
-        if self.get_pixmap() is None:
+        if self.pixmap is None or self.pixmap.isNull():
             return
+
+        self.colourise_button.setEnabled(False)
 
         # Enable busy overlay
         if not self.batch_mode:
@@ -251,7 +253,12 @@ class DeoldifyPanel(ColourisationPanel):
             self.busy_overlay.set_busy(True, "Colourising images…")
             self.busy_overlay.progress.setRange(0, 100)
 
-        self.colourise_button.setEnabled(False)
+        self.busy_overlay.repaint()
+
+        # Defer the bulk of the work so that busy overlay appears immediately
+        QTimer.singleShot(0, lambda: self._start_colourisation(post_process))
+
+    def _start_colourisation(self, post_process: bool = True) -> None:
 
         if self.batch_mode:
             self.batch_colourised_pixmaps = {}

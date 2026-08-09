@@ -1,4 +1,5 @@
 import logging
+import os
 import time
 from pathlib import Path
 from typing import Optional
@@ -49,6 +50,7 @@ def colourise():
     # Get request data
     request_data = request.get_json()
     source_file = SOURCE_PATH + request_data.get("source_file")
+    post_process = request_data.get("post_process", True)
     model_name = request_data.get("model_name")
 
     if model_name is None:
@@ -58,8 +60,7 @@ def colourise():
         logger.error(f"Invalid model name: {model_name}")
         return jsonify({"error": f"Invalid model name: {model_name}"}), 400
 
-    render_factor = request_data.get("render_factor", 35)
-    post_process = request_data.get("post_process", True)
+    render_factors = request_data.get("render_factors", [35])
 
     # Update status server with start time
     post_status_update("running", 0, message="Initialising...", start_time=time.time())
@@ -68,24 +69,45 @@ def colourise():
     colouriser = build_colorizer(artistic=(model_name == "artistic"))
 
     # Update status server with progress
-    post_status_update("running", 20, message="Colourising image...")
-    logger.info(f"Starting colorization for {source_file} using {model_name} model with render factor {render_factor} and post_process={post_process}")
+    if len(render_factors) > 1:
+        progress_message = "Colourising images..."
+        render_factors_str = f"[{render_factors[0]} -> {render_factors[-1]}]"
+    else:
+        progress_message = "Colourising image..."
+        render_factors_str = f"[{render_factors[0]}]"
+    progress = 20
+    post_status_update("running", progress, message=progress_message)
+    logger.info(f"Starting colorization for {source_file} using {model_name} model with render factor {render_factors_str} and post_process={post_process}")
 
     start_time = time.perf_counter()
-    try:
-        colouriser.plot_transformed_image(
-            path=str(source_file),
-            render_factor=render_factor,
-            display_render_factor=False,
-            figsize=(8,8),
-            watermarked=False,
-            post_process=post_process,
-            results_dir=Path(OUTPUT_PATH)
-        )
-    except Exception as e:
-        logger.error(f"Failed to colourise image: {e}")
-        post_status_update("failed", 0, message=f"Failed to colourise image: {e}", end_time=time.time())
-        return jsonify({"error": f"Failed to colourise image: {e}"}), 500
+
+    for render_factor in render_factors:
+        try:
+            colouriser.plot_transformed_image(
+                path=str(source_file),
+                render_factor=render_factor,
+                display_render_factor=False,
+                figsize=(8,8),
+                watermarked=False,
+                post_process=post_process,
+                results_dir=Path(OUTPUT_PATH)
+            )
+        except Exception as e:
+            logger.error(f"Failed to colourise image: {e}")
+            post_status_update("failed", 0, message=f"Failed to colourise image: {e}", end_time=time.time())
+            return jsonify({"error": f"Failed to colourise image: {e}"}), 500
+
+        # Update progress
+        progress += round((80) / len(render_factors))
+        post_status_update("running", progress, message=progress_message)
+
+        # Rename the output file to deoldify_{render_factor}.png
+        output_file = OUTPUT_PATH + "deoldify.png"
+        if os.path.exists(output_file):
+            os.rename(output_file, OUTPUT_PATH + f"deoldify_{render_factor}.png")
+
+    logger.info(f"Colourisation completed for {source_file} using {model_name} model with render factor {render_factors_str} and post_process={post_process}")
+
     end_time = time.perf_counter()
     
     # Update status server with end time

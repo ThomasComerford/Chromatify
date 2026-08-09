@@ -4,7 +4,9 @@ import numpy as np
 from PyQt6.QtCore import QPoint, QSettings, QSize, Qt, QThread, QTimer
 from PyQt6.QtGui import QCloseEvent, QPixmap
 from PyQt6.QtWidgets import (
+    QCheckBox,
     QComboBox,
+    QGroupBox,
     QHBoxLayout,
     QLabel,
     QMessageBox,
@@ -24,6 +26,8 @@ from workers.colourise_worker import ColouriseWorker
 logger = getLogger("Chromatify")
 
 
+MIN_RENDER_FACTOR = 5
+MAX_RENDER_FACTOR = 40
 
 class DeoldifyPanel(ColourisationPanel):
 
@@ -44,6 +48,12 @@ class DeoldifyPanel(ColourisationPanel):
         self.deoldify_colouriser = deoldify_colouriser
 
         self.render_factor = render_factor
+
+        self.batch_mode = False
+        self.batch_render_factor_min = 5
+        self.batch_render_factor_max = MAX_RENDER_FACTOR
+        self.batch_render_factor_step = 1
+        self.batch_colourised_pixmaps = {}
 
         self.setWindowTitle("DeOldify")
 
@@ -86,8 +96,8 @@ class DeoldifyPanel(ColourisationPanel):
 
         # Set up render factor slider
         self.render_factor_slider = QSlider(Qt.Orientation.Horizontal)
-        self.render_factor_slider.setMinimum(5)
-        self.render_factor_slider.setMaximum(40)
+        self.render_factor_slider.setMinimum(MIN_RENDER_FACTOR)
+        self.render_factor_slider.setMaximum(MAX_RENDER_FACTOR)
         self.render_factor_slider.setValue(self.render_factor)
         self.render_factor_slider.setTickInterval(5)
         self.render_factor_slider.setTickPosition(QSlider.TickPosition.TicksBelow)
@@ -121,10 +131,70 @@ class DeoldifyPanel(ColourisationPanel):
             self.context_slider.valueChanged.connect(self._on_context_slider_changed)
             controls_layout.addWidget(self.context_slider)
 
+        batch_mode_group = QGroupBox("Batch Mode")
+        batch_mode_layout = QVBoxLayout()
+
+        # Set up batch mode checkbox
+        self.batch_mode_checkbox = QCheckBox("Batch Mode")
+        self.batch_mode_checkbox.setChecked(self.batch_mode)
+        self.batch_mode_checkbox.stateChanged.connect(self._on_batch_mode_changed)
+        batch_mode_layout.addWidget(self.batch_mode_checkbox)
+
+        # Set up batch mode render factor slider
+        self.batch_render_factor_min_label = QLabel(f"Min: {self.batch_render_factor_min}")
+        self.batch_render_factor_min_label.setFixedWidth(40)
+        self.batch_render_factor_min_slider = QSlider(Qt.Orientation.Horizontal)
+        self.batch_render_factor_min_slider.setMinimum(MIN_RENDER_FACTOR)
+        self.batch_render_factor_min_slider.setMaximum(MAX_RENDER_FACTOR)
+        self.batch_render_factor_min_slider.setValue(5)
+        self.batch_render_factor_min_slider.setTickInterval(5)
+        self.batch_render_factor_min_slider.setTickPosition(QSlider.TickPosition.TicksBelow)
+        self.batch_render_factor_min_slider.valueChanged.connect(self._on_batch_render_factor_min_changed)
+
+        batch_render_factor_min_layout = QHBoxLayout()
+        batch_render_factor_min_layout.addWidget(self.batch_render_factor_min_label)
+        batch_render_factor_min_layout.addWidget(self.batch_render_factor_min_slider)
+        batch_mode_layout.addLayout(batch_render_factor_min_layout)
+
+        # Set up batch mode render factor max slider
+        self.batch_render_factor_max_label = QLabel(f"Max: {self.batch_render_factor_max}")
+        self.batch_render_factor_max_label.setFixedWidth(40)
+        self.batch_render_factor_max_slider = QSlider(Qt.Orientation.Horizontal)
+        self.batch_render_factor_max_slider.setMinimum(MIN_RENDER_FACTOR)
+        self.batch_render_factor_max_slider.setMaximum(MAX_RENDER_FACTOR)
+        self.batch_render_factor_max_slider.setValue(MAX_RENDER_FACTOR)
+        self.batch_render_factor_max_slider.setTickInterval(5)
+        self.batch_render_factor_max_slider.setTickPosition(QSlider.TickPosition.TicksBelow)
+        self.batch_render_factor_max_slider.valueChanged.connect(self._on_batch_render_factor_max_changed)
+
+        batch_render_factor_max_layout = QHBoxLayout()
+        batch_render_factor_max_layout.addWidget(self.batch_render_factor_max_label)
+        batch_render_factor_max_layout.addWidget(self.batch_render_factor_max_slider)
+        batch_mode_layout.addLayout(batch_render_factor_max_layout)
+
+        # Set up batch mode render factor step slider
+        self.batch_render_factor_step_label = QLabel(f"Step: {self.batch_render_factor_step}")
+        self.batch_render_factor_step_label.setFixedWidth(40)
+        self.batch_render_factor_step_slider = QSlider(Qt.Orientation.Horizontal)
+        self.batch_render_factor_step_slider.setMinimum(1)
+        self.batch_render_factor_step_slider.setMaximum(5)
+        self.batch_render_factor_step_slider.setValue(1)
+        self.batch_render_factor_step_slider.setTickInterval(1)
+        self.batch_render_factor_step_slider.setTickPosition(QSlider.TickPosition.TicksBelow)
+        self.batch_render_factor_step_slider.valueChanged.connect(self._on_batch_render_factor_step_changed)
+
+        batch_render_factor_step_layout = QHBoxLayout()
+        batch_render_factor_step_layout.addWidget(self.batch_render_factor_step_label)
+        batch_render_factor_step_layout.addWidget(self.batch_render_factor_step_slider)
+        batch_mode_layout.addLayout(batch_render_factor_step_layout)
+
+        batch_mode_group.setLayout(batch_mode_layout)
+        controls_layout.addWidget(batch_mode_group)
         controls_layout.addWidget(self.adjustment_controls_widget)
         controls_layout.addStretch()
         layout.addWidget(controls_widget)
 
+        self._on_batch_mode_changed(self.batch_mode)
         self.save_button.setEnabled(False)
         self.save_button.clicked.connect(self._on_save_new_layer)
         self.cancel_button.clicked.connect(self.close)
@@ -144,7 +214,20 @@ class DeoldifyPanel(ColourisationPanel):
         super()._save_new_layer(layer_name)
 
     def _on_render_factor_changed(self, value: int) -> None:
-        self.render_factor = value
+        if not self.batch_mode or not self.batch_colourised_pixmaps:
+            self.render_factor = value
+        else:
+            # Result of batch job is present
+            if value not in self.batch_colourised_pixmaps:
+                # find nearest render factor
+                value = min(self.batch_colourised_pixmaps.keys(), key=lambda x: abs(x - value))
+                self.render_factor_slider.blockSignals(True)
+                self.render_factor_slider.setValue(value)
+                self.render_factor_slider.blockSignals(False)
+            self.render_factor = value
+            self.set_colourised_pixmap(self.batch_colourised_pixmaps[self.render_factor])
+            self.image_view.set_pixmap(self.get_colourised_pixmap())
+
         self.render_factor_label.setText(f"Render Factor: {self.render_factor}")
 
     def _on_context_slider_changed(self, value: int) -> None:
@@ -160,12 +243,33 @@ class DeoldifyPanel(ColourisationPanel):
         if self.get_pixmap() is None:
             return
 
+        # Enable busy overlay
+        if not self.batch_mode:
+            self.busy_overlay.set_busy(True, "Colourising image…")
+            self.busy_overlay.progress.setRange(0, 0)
+        else:
+            self.busy_overlay.set_busy(True, "Colourising images…")
+            self.busy_overlay.progress.setRange(0, 100)
+
         self.colourise_button.setEnabled(False)
 
-        logger.info(f"Calling DeOldify Colouriser service to colourise image with render factor {self.render_factor} and post process {post_process}")
+        if self.batch_mode:
+            self.batch_colourised_pixmaps = {}
+            render_factors = list(range(self.batch_render_factor_min, self.batch_render_factor_max + 1, self.batch_render_factor_step))
+            # Need to reconfigure render factor slider for batch mode
+            self.render_factor_slider.blockSignals(True)
+            try:
+                self.render_factor = render_factors[-1]
+                self.render_factor_slider.setValue(render_factors[-1])
+                self.render_factor_slider.setMinimum(render_factors[0])
+                self.render_factor_slider.setMaximum(render_factors[-1])
+                self.render_factor_slider.setSingleStep(self.batch_render_factor_step)
+            finally:
+                self.render_factor_slider.blockSignals(False)
+        else:
+            render_factors = [self.render_factor]
 
-        # Enable busy overlay
-        self.busy_overlay.set_busy(True, "Colourising image…")
+        logger.info(f"Calling DeOldify Colouriser service to colourise image with render factors {render_factors} and post process {post_process}")
 
         # Reset job state
         self.reset_job_state()
@@ -176,7 +280,7 @@ class DeoldifyPanel(ColourisationPanel):
             self.deoldify_colouriser,
             self.get_pixmap(),
             model_name=self.model_dropdown.currentText().lower(),
-            render_factor=self.render_factor,
+            render_factors=render_factors,
             post_process=post_process)
 
         # Move worker to thread
@@ -207,16 +311,24 @@ class DeoldifyPanel(ColourisationPanel):
         self._on_colourise_image(post_process=False)
 
     def _on_poll_job_status(self):
-        state = job_status_store.get()
-        if state.message:
-            self.busy_overlay.set_busy(True, state.message)
+        self._job_state = job_status_store.get()
+        if self._job_state.message:
+            self.busy_overlay.set_busy(True, self._job_state.message)
+        if self.batch_mode and self._job_state.progress is not None:
+            self.busy_overlay.progress.setValue(int(self._job_state.progress))
+
 
     def _on_colourise_done(self, result):
         self._status_timer.stop()
         self.busy_overlay.set_busy(False)
         self.colourise_button.setEnabled(True)
         if result is not None:
-            self.set_colourised_pixmap(result)
+            if self.batch_mode:
+                self.batch_colourised_pixmaps = result
+                self.set_colourised_pixmap(self.batch_colourised_pixmaps[self.render_factor])
+            else:
+                self.batch_colourised_pixmaps = {}
+                self.set_colourised_pixmap(result[self.render_factor])
             self.image_view.set_pixmap(self.get_colourised_pixmap())
             self.save_button.setEnabled(True)
             self.adjustment_controls_widget.set_enabled(True)
@@ -237,3 +349,60 @@ class DeoldifyPanel(ColourisationPanel):
         self.colourise_button.setEnabled(True)
         logger.error(f"Failed to colourise image: {message}")
         QMessageBox.warning(self, "Failed to colourise image", message)
+
+    def _on_batch_mode_changed(self, value: bool) -> None:
+        self.batch_mode = self.batch_mode_checkbox.isChecked()
+
+        if not self.batch_mode:
+            self.render_factor_slider.setMinimum(MIN_RENDER_FACTOR)
+            self.render_factor_slider.setMaximum(MAX_RENDER_FACTOR)
+            self.render_factor_slider.setSingleStep(1)
+
+        self.batch_render_factor_min_label.setEnabled(self.batch_mode)
+        self.batch_render_factor_min_slider.setEnabled(self.batch_mode)
+        self.batch_render_factor_max_label.setEnabled(self.batch_mode)
+        self.batch_render_factor_max_slider.setEnabled(self.batch_mode)
+        self.batch_render_factor_step_label.setEnabled(self.batch_mode)
+        self.batch_render_factor_step_slider.setEnabled(self.batch_mode)
+
+    def _on_batch_render_factor_min_changed(self, value: int) -> None:
+        min_rf = value
+        max_rf = max(self.batch_render_factor_max, value + self.batch_render_factor_step)
+        self._apply_batch_rf_range(min_rf, max_rf)
+
+    def _on_batch_render_factor_max_changed(self, value: int) -> None:
+        max_rf = value
+        min_rf = min(self.batch_render_factor_min, value - self.batch_render_factor_step)
+        self._apply_batch_rf_range(min_rf, max_rf)
+
+    def _on_batch_render_factor_step_changed(self, value: int) -> None:
+        self.batch_render_factor_step = value
+        min_rf = self.batch_render_factor_min
+        max_rf = self.batch_render_factor_max
+        if max_rf - min_rf < value:
+            max_rf = min_rf + value
+            if max_rf > MAX_RENDER_FACTOR:
+                max_rf = MAX_RENDER_FACTOR
+                min_rf = max_rf - value
+        self._apply_batch_rf_range(min_rf, max_rf)
+        self.batch_render_factor_step_label.setText(f"Step: {value}")
+
+    def _apply_batch_rf_range(self, min_rf: int, max_rf: int) -> None:
+        # Clamp min and max values
+        step = self.batch_render_factor_step
+        min_rf = max(MIN_RENDER_FACTOR, min(min_rf, MAX_RENDER_FACTOR - step))
+        max_rf = min(MAX_RENDER_FACTOR, max(max_rf, min_rf + step))
+        # Apply min and max values
+        self.batch_render_factor_min = min_rf
+        self.batch_render_factor_max = max_rf
+        self._set_render_factor_slider_value(self.batch_render_factor_min_label, self.batch_render_factor_min_slider, min_rf)
+        self._set_render_factor_slider_value(self.batch_render_factor_max_label, self.batch_render_factor_max_slider, max_rf)
+
+    def _set_render_factor_slider_value(self, label: QLabel, slider: QSlider, value: int) -> None:
+        slider.blockSignals(True)
+        try:
+            slider.setValue(value)
+        finally:
+            slider.blockSignals(False)
+        label.setText(f"{label.text().split(':')[0]}: {value}")
+

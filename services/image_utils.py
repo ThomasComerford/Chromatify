@@ -12,12 +12,12 @@ logger = getLogger("Chromatify")
 
 EXISTING_SELECTION_MASK_ALPHA = 64
 ACTIVE_SELECTION_MASK_ALPHA = 128
-PENDING_SELECTION_MASK_COLOR = (0, 255, 0, 128)
+PENDING_SELECTION_MASK_COLOUR = (0, 255, 0, 128)
 
 
 def calculate_mask_bounding_box_coords(mask: np.ndarray) -> tuple[int, int, int, int] | None:
     """
-    Calculate the bounding box coordinates of a mask.
+    Calculate the bounding box coordinates of a mask
     """
     # All non-zero rows
     rows = np.any(mask, axis=1)
@@ -36,7 +36,7 @@ def calculate_mask_bounding_box_coords(mask: np.ndarray) -> tuple[int, int, int,
 
 def calculate_mask_bounding_box_size(mask: np.ndarray) -> tuple[int, int] | None:
     """
-    Calculate the size of the bounding box of a mask.
+    Calculate the size of the bounding box of a mask
     """
     coords = calculate_mask_bounding_box_coords(mask)
     if coords is None:
@@ -48,7 +48,7 @@ def calculate_mask_bounding_box_size(mask: np.ndarray) -> tuple[int, int] | None
 
 def pil_to_qpixmap(image: Image.Image) -> QPixmap:
     """
-    Convert a PIL image to a QPixmap.
+    Convert a PIL image to a QPixmap
     """
     qimage = ImageQt(image.convert("RGB"))
     return QPixmap.fromImage(qimage.copy())
@@ -138,11 +138,11 @@ def build_mask_from_rect(rect: QRectF, pixmap: QPixmap) -> np.ndarray:
     return mask
 
 
-def build_color_corrected_pixmap_mask(pixmap: QPixmap, selection_mask: np.ndarray, reference_mask: np.ndarray) -> QPixmap:
+def build_colour_corrected_pixmap_mask(pixmap: QPixmap, selection_mask: np.ndarray, reference_mask: np.ndarray) -> QPixmap:
     """
     image: pixmap to be corrected
     mask: Mask of the region to be modified
-    reference_mask: Binary mask of the 'correctly colored' patch selected by user
+    reference_mask: Binary mask of the 'correctly coloured' patch selected by user
     """
 
     # Convert the pixmap to LAB channels
@@ -155,11 +155,11 @@ def build_color_corrected_pixmap_mask(pixmap: QPixmap, selection_mask: np.ndarra
     sample_a = a_channel[reference_mask]
     sample_b = b_channel[reference_mask]
 
-    # Calculate the average color of the reference sample
+    # Calculate the average colour of the reference sample
     target_a_mean = np.mean(sample_a)
     target_b_mean = np.mean(sample_b)
 
-    # Calculate the current average color of the region to be changed
+    # Calculate the current average colour of the region to be changed
     selection_mask_indices = selection_mask.astype(np.bool_)
     reference_indices = reference_mask.astype(np.bool_)
     target_indices = selection_mask_indices
@@ -175,7 +175,7 @@ def build_color_corrected_pixmap_mask(pixmap: QPixmap, selection_mask: np.ndarra
     current_a_mean = np.mean(a_channel[mean_indices])
     current_b_mean = np.mean(b_channel[mean_indices])
 
-    # Compute color offsets (shifts)
+    # Compute colour offsets
     delta_a = target_a_mean - current_a_mean
     delta_b = target_b_mean - current_b_mean
 
@@ -196,7 +196,9 @@ def build_color_corrected_pixmap_mask(pixmap: QPixmap, selection_mask: np.ndarra
 
 
 def icon_to_label(icon: QIcon, size: int = 16) -> QLabel:
-    # Build QLabel from an icon
+    """
+    Build a QLabel from an icon
+    """
     label = QLabel()
     label.setPixmap(icon.pixmap(size, size))
     label.setFixedSize(size, size)

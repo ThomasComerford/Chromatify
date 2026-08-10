@@ -100,6 +100,7 @@ class ZoomModel(QObject):
 
         self._index = index
         self._anchored_to_fit = self._stops[index] is None
+        # Notify
         self.zoomChanged.emit(self.effective_scale())
         self.stateChanged.emit()
 
@@ -136,9 +137,11 @@ class ZoomModel(QObject):
                 self._index = self._stops.index(SCALE_100)
                 self._anchored_to_fit = False
         elif previous_scale is None:
+            # If the previous scale was None, set the index to the index of the None stop
             self._index = self._stops.index(None)
             self._anchored_to_fit = True
         elif previous_scale in self._stops:
+            # If the previous scale was in the stops, set the index to that of the previous scale
             self._index = self._stops.index(previous_scale)
             self._anchored_to_fit = False
         else:            

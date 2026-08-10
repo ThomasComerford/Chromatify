@@ -9,8 +9,8 @@ MAX_CONTEXT_PERCENT = 60
 
 class ImageContextCalculator:
     """
-    Calculate the context expansion for a selection rectangle.
-    The selection can grown unevenly but must not leave the bounds of the image.
+    Calculate the context expansion for a selection rectangle
+    The selection can grown unevenly but must not leave the bounds of the image
     """
 
     def __init__(self, pixmap: QPixmap, selection: QRect):

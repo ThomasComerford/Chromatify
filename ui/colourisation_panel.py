@@ -30,6 +30,9 @@ logger = logging.getLogger("Chromatify")
 TINT_STRENGTH = 40.0
 
 class ColourisationPanel(QDialog):
+    """
+    Base class for colourisation panels
+    """
 
     def __init__(self, parent, pixmap: QPixmap, selection: np.ndarray | None = None):
         super().__init__(parent)

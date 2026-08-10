@@ -4,6 +4,9 @@ from model.job_state import JobState
 
 
 class JobStatusStore:
+    """
+    Store for job status
+    """
     def __init__(self):
         self._lock = Lock()
         self._state = JobState()

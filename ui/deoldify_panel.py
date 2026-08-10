@@ -324,7 +324,6 @@ class DeoldifyPanel(ColourisationPanel):
         if self.batch_mode and self._job_state.progress is not None:
             self.busy_overlay.progress.setValue(int(self._job_state.progress))
 
-
     def _on_colourise_done(self, result):
         self._status_timer.stop()
         self.busy_overlay.set_busy(False)
@@ -387,6 +386,7 @@ class DeoldifyPanel(ColourisationPanel):
         min_rf = self.batch_render_factor_min
         max_rf = self.batch_render_factor_max
         if max_rf - min_rf < value:
+            # Adjust min/max if necessary
             max_rf = min_rf + value
             if max_rf > MAX_RENDER_FACTOR:
                 max_rf = MAX_RENDER_FACTOR

@@ -1,6 +1,6 @@
-from pathlib import Path
-import platform
 import os
+import platform
+from pathlib import Path
 
 
 def get_config_root_dir():

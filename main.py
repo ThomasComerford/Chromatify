@@ -33,9 +33,9 @@ from services.deoldify_colouriser import DeOldifyColouriser
 from services.image_utils import (
     ACTIVE_SELECTION_MASK_ALPHA,
     EXISTING_SELECTION_MASK_ALPHA,
-    PENDING_SELECTION_MASK_COLOR,
+    PENDING_SELECTION_MASK_COLOUR,
     apply_mask_as_alpha,
-    build_color_corrected_pixmap_mask,
+    build_colour_corrected_pixmap_mask,
     build_mask_from_rect,
     feather_mask,
 )
@@ -56,10 +56,13 @@ logger = logging.getLogger("Chromatify")
 
 DEFAULT_DDCOLOR_PORT = 5001
 DEFAULT_DEOLDIFY_PORT = 5003
-
+STATUS_SERVER_PORT = 5000
 
 
 class Chromatify(QMainWindow):
+    """
+    Main window
+    """
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Chromatify")
@@ -76,7 +79,6 @@ class Chromatify(QMainWindow):
         server_port = self.settings.value("status_server_port", 5000)
         self._start_status_server(port=int(server_port))
         logger.info(f"Status server started on port {server_port}")
-
 
         # Load window geometry and position
         geometry = self.settings.value("geometry", QSize(1200, 800))
@@ -520,7 +522,6 @@ class Chromatify(QMainWindow):
         # Start thread
         self.segmentation_model_loading_thread.start()
 
-
     def _on_segmentation_model_loaded(self, segmenter):
         self.segmenter = segmenter
 
@@ -529,13 +530,11 @@ class Chromatify(QMainWindow):
         QMessageBox.critical(self, "Failed to load segmentation model", f"Failed to load segmentation model: {message}")
         self.segmenter = None
 
-
     def _on_segmentation_model_loading_thread_finished(self):
         self.segmentation_model_loading_worker = None
         self.segmentation_model_loading_thread = None
         self.segmentation_running = False
         self.image_editor.busy_overlay.set_busy(False)
-
 
     def _refresh_mask_overlays(self) -> None:
         mask_layers: list[tuple[np.ndarray, tuple[int, int, int, int]]] = []
@@ -548,7 +547,7 @@ class Chromatify(QMainWindow):
             mask_layers.append((feathered, (r, g, b, alpha)))
         # Render pending selections on top
         if self.pending_segmentation_result is not None:
-            r, g, b, a = PENDING_SELECTION_MASK_COLOR
+            r, g, b, a = PENDING_SELECTION_MASK_COLOUR
             #logger.debug(f"Mask for pending selection: {r}, {g}, {b}, {a}")
             mask = self.pending_segmentation_result.masks[self.pending_segmentation_result.active_mask_index]
             mask_layers.append((mask, (r, g, b, a)))
@@ -849,10 +848,8 @@ class Chromatify(QMainWindow):
         # Rearrange layer list in model
         self.image_layers.insert(current_index + 1, self.image_layers.pop(current_index))
 
-        # Rebuild layer tree
+        # Rebuild layer tree and update UI buttons
         self.rebuild_layer_tree()
-
-        # Update UI buttons
         self._update_control_panel_buttons()
 
     def rebuild_layer_tree(self) -> None:
@@ -1035,7 +1032,7 @@ class Chromatify(QMainWindow):
             return
 
         # Apply the colour correction
-        corrected_pixmap = build_color_corrected_pixmap_mask(self.current_layer.pixmap, new_mask, ref_selection.mask)
+        corrected_pixmap = build_colour_corrected_pixmap_mask(self.current_layer.pixmap, new_mask, ref_selection.mask)
 
         # Apply the mask, with feathering
         corrected_masked_pixmap = apply_mask_as_alpha(corrected_pixmap, new_mask)
@@ -1043,7 +1040,7 @@ class Chromatify(QMainWindow):
         # Add the new layer
         self.colour_correction_layer_count += 1
         new_layer = ImageLayer(
-                f"{self.current_layer.name} - color correction #{self.colour_correction_layer_count:02d}",
+                f"{self.current_layer.name} - colour correction #{self.colour_correction_layer_count:02d}",
                 corrected_masked_pixmap,
                 ImageLayerType.COLOURISED_LAYER_SELECTION
             )
@@ -1057,8 +1054,6 @@ class Chromatify(QMainWindow):
         self.image_editor.control_panel.colour_correction_button.setEnabled(False)
         self.display_current_layer()
 
-
-
     def _colour_correction_possible(self) -> bool:
         if self.selections is None or len(self.selections) < 2:
             return False
@@ -1067,7 +1062,6 @@ class Chromatify(QMainWindow):
             if not selection.reference_selection:
                 return True
         return False
-
 
     def _build_selection_mask(self) -> np.ndarray | None:
         if not self.selections:
@@ -1093,7 +1087,7 @@ class Chromatify(QMainWindow):
         )
         if not self.ddcolor_colouriser.health_check():
             logger.error("DDColor Colouriser service is not running or unreachable.")
-            #QMessageBox.warning(self, "Docker Error", "DDColor Colouriser service is not running or unreachable.")
+            QMessageBox.warning(self, "Docker Error", "DDColor Colouriser service is not running or unreachable.")
         else:
             logger.info("DDColor Colouriser service is reachable.")
 
@@ -1105,7 +1099,7 @@ class Chromatify(QMainWindow):
         )
         if not self.deoldify_colouriser.health_check():
             logger.error("DeOldify Colouriser service is not running or unreachable.")
-            #QMessageBox.warning(self, "Docker Error", "DeOldify Colouriser service is not running or unreachable.")
+            QMessageBox.warning(self, "Docker Error", "DeOldify Colouriser service is not running or unreachable.")
         else:
             logger.info("DeOldify Colouriser service is reachable.")
 
@@ -1131,7 +1125,7 @@ class Chromatify(QMainWindow):
 
         super().closeEvent(event)
 
-    def _start_status_server(self, host: str = "0.0.0.0", port: int = 5000):
+    def _start_status_server(self, host: str = "0.0.0.0", port: int = STATUS_SERVER_PORT):
         Thread(
             target=lambda: status_app.run(
                 host=host, port=int(port), debug=False, use_reloader=False

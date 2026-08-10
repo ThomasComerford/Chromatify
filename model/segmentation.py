@@ -2,11 +2,17 @@ import numpy as np
 from PyQt6.QtCore import QPointF, Qt
 from PyQt6.QtWidgets import QListWidget, QListWidgetItem
 
-from services.image_utils import calculate_mask_bounding_box_coords, calculate_mask_bounding_box_size
 from services.colour_pool import ColourPool
+from services.image_utils import (
+    calculate_mask_bounding_box_coords,
+    calculate_mask_bounding_box_size,
+)
 
 
 class Sam2SegmentationResult:
+    """
+    Model for segmentation results from the SAM2 model
+    """
     def __init__(self, 
         masks: np.ndarray, 
         scores: np.ndarray, 
@@ -64,6 +70,9 @@ class Sam2SegmentationResult:
 
 
 class SelectionListEntry:
+    """
+    Model for selection list entries in the UI
+    """
     def __init__(self, 
         id: int, 
         mask: np.ndarray, 

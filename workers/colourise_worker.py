@@ -6,6 +6,9 @@ from workers.background_worker import BackgroundWorker
 
 
 class ColouriseWorker(BackgroundWorker):
+    """
+    Worker for colourising an image
+    """
     colourise_done = pyqtSignal(object)
 
     def __init__(self, colouriser: Colouriser, pixmap: QPixmap, **kwargs):

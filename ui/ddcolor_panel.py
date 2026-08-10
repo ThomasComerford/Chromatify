@@ -180,8 +180,6 @@ class DDColorPanel(ColourisationPanel):
         state = job_status_store.get()
         if state.message:
             self.busy_overlay.set_busy(True, state.message)
-        # later: if you add determinate progress to BusyOverlay:
-        # self.image_view.set_progress(state.progress)
 
     def _on_colourise_done(self, result):
         self._status_timer.stop()

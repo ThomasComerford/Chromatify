@@ -13,6 +13,9 @@ CHECKPOINT_TO_CONFIG_MAP = {
 
 
 def get_model_cfg_for_checkpoint(checkpoint: str) -> str:
+    """
+    Get the model configuration file for a given checkpoint
+    """
     name = os.path.basename(checkpoint)
     try:
         config_file = CHECKPOINT_TO_CONFIG_MAP[name]
@@ -22,16 +25,21 @@ def get_model_cfg_for_checkpoint(checkpoint: str) -> str:
         raise ValueError(f"Unknown SAM 2 checkpoint filename: {name}") from exc
 
 def sort_segmentation_results_by_score(masks: np.ndarray, scores: np.ndarray, logits: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """
+    Sort segmentation results by score
+    """
     if len(masks) != len(scores) or len(masks) != len(logits):
         raise ValueError("All inputs should have the same length")
 
-    # Want to give the user multiple masks, but sorted by confidence score
     sorted_indices = np.argsort(scores)
     ordered_indices = sorted_indices[::-1]
     return masks[ordered_indices], scores[ordered_indices], logits[ordered_indices]
 
 
 class Sam2Segmenter:
+    """
+    Segmenter for the SAM2 model
+    """
     def __init__(self, 
             model_cfg: str,
             checkpoint: str,
@@ -53,6 +61,9 @@ class Sam2Segmenter:
         self._image_set = False
 
     def predict_from_points(self, points, labels, logits: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """
+        Predict masks from points and labels
+        """
         use_cuda = self.device.startswith("cuda") and torch.cuda.is_available()
 
         # Don't want multiple mask output if we're refining a mask

@@ -21,6 +21,9 @@ class ImageLayerType(Enum):
 
 
 class ImageLayer:
+    """
+    Model for image layers in the UI
+    """
     def __init__(self, name: str, pixmap: QPixmap, type: ImageLayerType):
         self.name = name
         self.pixmap = pixmap
@@ -34,6 +37,9 @@ class ImageLayer:
         self.visibility_checkbox: QCheckBox | None = None
 
     def add_to_tree(self, tree: QTreeWidget) -> QTreeWidgetItem:
+        """
+        Add the layer to the tree widget
+        """
         item = QTreeWidgetItem(["", self.name, f"{self.saturation}%", f"{self.opacity}%"])
 
         visibility = QCheckBox()
@@ -66,6 +72,9 @@ class ImageLayer:
         self.visible = checked
 
     def render_layer_saturation(self) -> QPixmap:
+        """
+        Render the layer with saturation adjustment
+        """
         if self.saturation == 100:
             return self.pixmap
 
@@ -101,7 +110,11 @@ class ImageLayer:
         return self._type == ImageLayerType.ORIGINAL_BANDW
 
     def is_colourised(self) -> bool:
-        return self._type in [ImageLayerType.COLOURISED_LAYER, ImageLayerType.COLOURISED_SELECTION, ImageLayerType.COLOURISED_LAYER_SELECTION]
+        return self._type in [
+            ImageLayerType.COLOURISED_LAYER, 
+            ImageLayerType.COLOURISED_SELECTION, 
+            ImageLayerType.COLOURISED_LAYER_SELECTION
+        ]
 
     def allows_selection(self) -> bool:
         return self._type in [ImageLayerType.ORIGINAL_BANDW, ImageLayerType.COLOURISED_LAYER]

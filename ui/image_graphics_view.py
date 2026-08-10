@@ -143,6 +143,7 @@ class ImageGraphicsView(QGraphicsView):
                 self.image_clicked.emit(item_pos, event.button(), event.modifiers())
 
     def mouseReleaseEvent(self, event) -> None:
+        # On right click, if panning is active, emit the image clicked event if it was not considered a pan motion
         if event.button() == Qt.MouseButton.RightButton and self._panning:
             was_click = not self._pan_moved
             self._panning = False
@@ -155,6 +156,7 @@ class ImageGraphicsView(QGraphicsView):
             event.accept()
             return
 
+        # On left click, if a rectangle selection is active, emit the rect event if the distance is above threshold
         if event.button() == Qt.MouseButton.LeftButton and self._rect_selection_active:
             item_pos, clamped_pos = self._get_clamped_mouse_position(event)
             move_distance = (clamped_pos - self._rect_selection_start_pos).manhattanLength()
@@ -168,7 +170,7 @@ class ImageGraphicsView(QGraphicsView):
 
 
     def mouseMoveEvent(self, event) -> None:
-        # On if panning is active
+        # Update scrollbars if panning is active
         if self._panning:
             delta = event.position().toPoint() - self._pan_start_pos
             if abs(delta.x()) > 0 or abs(delta.y()) > 0:
@@ -182,6 +184,7 @@ class ImageGraphicsView(QGraphicsView):
             event.accept()
             return
 
+        # On left click, if a rectangle selection is active, update the selection
         if self._rect_selection_active:
             _, clamped_pos = self._get_clamped_mouse_position(event)
             move_distance = (clamped_pos - self._rect_selection_start_pos).manhattanLength()
@@ -203,7 +206,7 @@ class ImageGraphicsView(QGraphicsView):
         delta_y = event.angleDelta().y()
         direction = 1 if delta_y > 0 else -1
 
-        # If Ctrl is pressed
+        # If Ctrl is pressed, switch to the next mask
         if event.modifiers() == Qt.KeyboardModifier.ControlModifier:
             self.mask_change_requested.emit(direction)
             event.accept()

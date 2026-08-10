@@ -107,12 +107,9 @@ class DeoldifyPanel(ColourisationPanel):
         # Add buttons
         self.colourise_button = QPushButton("Colourise")
         self.colourise_button.clicked.connect(lambda: self._on_colourise_image(post_process=True))
-        self.preview_button = QPushButton("Preview")
-        self.preview_button.clicked.connect(self._on_preview_image)
         self.save_button = QPushButton("Save")
         self.cancel_button = QPushButton("Cancel")
         controls_layout.addWidget(self.colourise_button)
-        controls_layout.addWidget(self.preview_button)
         controls_layout.addWidget(self.save_button)
         controls_layout.addWidget(self.cancel_button)
 
@@ -313,9 +310,6 @@ class DeoldifyPanel(ColourisationPanel):
 
         # Start the colourise thread
         self._colourise_thread.start()
-
-    def _on_preview_image(self) -> None:
-        self._on_colourise_image(post_process=False)
 
     def _on_poll_job_status(self):
         self._job_state = job_status_store.get()

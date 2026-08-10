@@ -732,6 +732,10 @@ class Chromatify(QMainWindow):
         if item is None:
             return
 
+        # If a pending segmentation result exists, remove it
+        if self.pending_segmentation_result is not None:
+            self.pending_segmentation_result = None
+
         # Find the layer in the image layers list
         for layer in self.image_layers:
             if layer.tree_item == item:

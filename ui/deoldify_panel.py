@@ -234,6 +234,19 @@ class DeoldifyPanel(ColourisationPanel):
         self.save_button.setEnabled(False)
         self.adjustment_controls_widget.set_enabled(False)
         super()._on_context_slider_changed(value)
+
+        if self.batch_mode:
+            # Need to discard results of batch processing and reset render factor slider
+            self.batch_colourised_pixmaps = {}
+            self.render_factor_slider.blockSignals(True)
+            try:
+                self.render_factor_slider.setMinimum(MIN_RENDER_FACTOR)
+                self.render_factor_slider.setMaximum(MAX_RENDER_FACTOR)
+                self.render_factor_slider.setSingleStep(1)
+            finally:
+                self.render_factor_slider.blockSignals(False)
+            self.render_factor_label.setText(f"Render Factor: {self.render_factor}")
+
         self.context_slider_label.setText(f"Additional context: {self.current_context_percent}%")
 
     def _on_colourise_image(self, post_process: bool = True) -> None:
@@ -270,6 +283,7 @@ class DeoldifyPanel(ColourisationPanel):
                 self.render_factor_slider.setSingleStep(self.batch_render_factor_step)
             finally:
                 self.render_factor_slider.blockSignals(False)
+            self.render_factor_label.setText(f"Render Factor: {self.render_factors[-1]}")
         else:
             render_factors = [self.render_factor]
 
@@ -357,6 +371,10 @@ class DeoldifyPanel(ColourisationPanel):
             self.render_factor_slider.setMinimum(MIN_RENDER_FACTOR)
             self.render_factor_slider.setMaximum(MAX_RENDER_FACTOR)
             self.render_factor_slider.setSingleStep(1)
+            self.batch_colourised_pixmaps = {}
+            self.image_view.set_pixmap(self.get_pixmap())
+            self.set_colourised_pixmap(None)
+            self.save_button.setEnabled(False)
 
         self.batch_render_factor_min_label.setEnabled(self.batch_mode)
         self.batch_render_factor_min_slider.setEnabled(self.batch_mode)

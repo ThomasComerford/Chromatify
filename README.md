@@ -102,7 +102,7 @@ When a pending selection is shown, it is possible to further refine the selectio
 * Use Shift+Left-click to add a positive click point (i.e. include this area)
 * Use Shift+Right-click to add a negative click point (i.e. exclude this area)
 
-Once a selection has been committed, it is possible to apply feathering. The feathering can be applied individually or globally.
+Once a selection has been committed, it is possible to apply feathering. The feathering can be applied to selections individually or globally.
 
 After creating one or more selections on a colourised layer, is it possible to create a new layer from those selections. This provides a way to extract parts of the scene that were colourised successfully.
 
@@ -110,8 +110,115 @@ It is also possible to perform selections on the original black & white layer, a
 
 In this case, the colourisation dialog will provide a slider which allows you to decide how much additional image context will be passed to the colourisation model. You may need to experiment to get the best results.  
 
+When a colourised layer has been created, it is possible to apply a simple colour correction to a region of that layer.
+Use Ctrl+Left-drag to draw a reference rectangle on a part of the scene that you believe was coloured correctly.
+Then use a left-click to select the item you'd like to correct (it's ok if this overlaps with the reference selection). Refine the selection if necessary, and press Enter to commit it. Then click "Colour correction" and a colour corrected version of the area you selected will appear in a new layer.
+
 With the exception of the original layer, the layers can be re-ordered, enabled or disabled, and their opacity and saturation can be adjusted if desired.
 
 Hold "Show preview" to see how the end result will look, and use "Save" to save to your work.
+
+
+
+
+
+
+---
+
+## REST API Reference
+
+### DDColor service (`:5001`)
+
+#### `GET /health`
+
+Liveness check.
+
+**Response** `200`
+```json
+{"status": "healthy"}
+```
+
+#### `POST /colourise`
+
+Colourises an image.
+
+**Example**
+```http
+POST /colourise HTTP/1.1
+Content-Type: application/json
+
+{
+  "source_file": "ddcolor.png",
+  "model_name": "modelscope",
+  "output_file": "ddcolor.png"
+}
+```
+
+
+### DeOldify service (`:5003`)
+
+
+#### `GET /health`
+
+Liveness check.
+
+**Response** `200`
+```json
+{"status": "healthy"}
+```
+
+---
+
+#### `POST /colourise`
+
+Colourises an image using one or more render factors. Writes `deoldify_{render_factor}.png` to the output directory for each factor.
+
+
+**Example**
+```http
+POST /colourise HTTP/1.1
+Content-Type: application/json
+
+{
+  "source_file": "deoldify.png",
+  "model_name": "stable",
+  "render_factors": [35],
+  "post_process": true
+}
+```
+
+
+### Status server (`:5000`)
+
+#### `POST /status`
+
+Updates job progress for the UI.
+
+**Example**
+```http
+POST /status HTTP/1.1
+Content-Type: application/json
+
+{
+  "status": "running",
+  "progress": 20,
+  "message": "Colourising image..."
+}
+```
+
+
+---
+
+### Endpoint summary
+
+| Service | Method | Path | Port |
+|---------|--------|------|------|
+| Chromatify | `POST` | `/status` | 5000 |
+| DDColor | `GET` | `/health` | 5001 |
+| DDColor | `POST` | `/colourise` | 5001 |
+| DeOldify | `GET` | `/health` | 5003 |
+| DeOldify | `POST` | `/colourise` | 5003 |
+
+
 
 

@@ -283,7 +283,7 @@ class DeoldifyPanel(ColourisationPanel):
                 self.render_factor_slider.setSingleStep(self.batch_render_factor_step)
             finally:
                 self.render_factor_slider.blockSignals(False)
-            self.render_factor_label.setText(f"Render Factor: {self.render_factors[-1]}")
+            self.render_factor_label.setText(f"Render Factor: {render_factors[-1]}")
         else:
             render_factors = [self.render_factor]
 

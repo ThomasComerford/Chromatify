@@ -4,6 +4,10 @@
 An image colourisation tool with powerful image segmentation abilities, enabling selective colourisation and selective masking through the use of layers.
 
 
+## Demo Video
+https://github.com/user-attachments/assets/a13a4680-3642-4582-848e-708914186f6d
+
+
 ## Prerequisites
 Chromatify is designed to delegate the job of colourising images to a colourisation model that is running in a Docker container. Currently it supports two of those - DDColor and DeOldify. A Dockerfile and controller script is provided for each of these and can be found in the assets/docker directory. Chromatify uses REST endpoints exposed by the controller scripts to communicate with the colouriser, and a shared directory is used for input and output files.
 
